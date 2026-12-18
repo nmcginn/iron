@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Removed by M0 (decision 3): skip everything until the manifest exists.
+      - id: gate
+        run: |
+          if [ -f Cargo.toml ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No Cargo.toml yet; checks start with M0."
+          fi
+
+      # rust-toolchain.toml is picked up by rustup on the runner.
+      - if: steps.gate.outputs.ready == 'true'
+        uses: Swatinem/rust-cache@v2
+
+      - if: steps.gate.outputs.ready == 'true'
+        uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: npm }
+      - if: steps.gate.outputs.ready == 'true'
+        run: npm ci
+      - if: steps.gate.outputs.ready == 'true'
+        run: npx playwright install --with-deps chromium
+
+      - if: steps.gate.outputs.ready == 'true'
+        id: tofu-version
+        run: echo "version=$(tr -d '[:space:]' < .opentofu-version)" >> "$GITHUB_OUTPUT"
+      - if: steps.gate.outputs.ready == 'true'
+        uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: ${{ steps.tofu-version.outputs.version }}
+          tofu_wrapper: false
+
+      - if: steps.gate.outputs.ready == 'true'
+        run: make check
+
+      - if: always() && steps.gate.outputs.ready == 'true'
+        uses: actions/upload-artifact@v7
+        with: { name: screenshots, path: test-results/, if-no-files-found: ignore }

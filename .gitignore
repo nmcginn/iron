@@ -1,0 +1,25 @@
+# Rust
+/target/
+
+# Node (dev tooling only)
+node_modules/
+
+# Playwright
+/test-results/
+/playwright-report/
+
+# OpenTofu
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+
+# Local env / editors
+.env
+.env.*
+.DS_Store
+*.swp
+.idea/
+.vscode/
