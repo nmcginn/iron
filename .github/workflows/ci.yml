@@ -28,7 +28,7 @@ jobs:
 
       - id: tofu-version
         run: echo "version=$(tr -d '[:space:]' < .opentofu-version)" >> "$GITHUB_OUTPUT"
-      - uses: opentofu/setup-opentofu@v1
+      - uses: opentofu/setup-opentofu@v2
         with:
           tofu_version: ${{ steps.tofu-version.outputs.version }}
           tofu_wrapper: false
