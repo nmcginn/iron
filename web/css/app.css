@@ -1,0 +1,51 @@
+/* Every colour, space and radius comes from these tokens; nothing below uses a literal. */
+:root {
+  --bg: #14171a;
+  --surface: #1e2327;
+  --surface-raised: #2a3036;
+  --border: #3a424a;
+  --text: #e8ecef;
+  --text-dim: #9aa5ae;
+  --accent: #ff6a1a;
+  --accent-text: #14171a;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --radius: 12px;
+
+  --column-max: 560px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 1rem;
+}
+
+/* Centred column: intentional at 1280 px, full width at 380 px. */
+main {
+  max-width: var(--column-max);
+  margin: 0 auto;
+  padding: var(--space-3);
+}
+
+h1 {
+  margin: var(--space-4) 0;
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

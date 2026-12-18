@@ -2,14 +2,16 @@
 
 ## Shape
 
-*Intended until M0 lands, then as-built. Update in every PR that adds, moves, or removes a module.*
+*As of M0, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
 
 ```
-Cargo.toml                    workspace (edition 2024)
+Cargo.toml                    workspace (edition 2024, lints, size-optimised release profile)
+Makefile                      help install run fmt lint typecheck boundary test doc e2e infra-check check
+package.json, biome.json, tsconfig.json, tsconfig.core.json, playwright.config.js   dev tooling only
 crates/
   tetsu-core/                 pure domain: model, validate, metrics (volume, Epley), stats (apply/rebuild), summary
   tetsu-api/
-    src/lib.rs                router(AppState); AppState { store, auth: AuthMode }
+    src/lib.rs                router(AppState); M0: AppState { version } and GET /api/health; store and auth arrive in M3
     src/routes.rs             handlers per PLAN § API
     src/auth.rs               UserId extractor: Dev bearer (local only) | API Gateway JWT claims
     src/store.rs              Store trait + StoreError
@@ -25,7 +27,7 @@ web/                          served as-is; no build step
   css/app.css                 :root design tokens + all styles
   data/exercises.json         generated catalog (M2)
   data/instructions.json      generated, lazily loaded (M2)
-  js/main.js                  boot + router
+  js/main.js                  boot + router (M0: sets body[data-ready])
   js/core/                    pure: workout, search, muscles, regions, format, backoff, uuid7, pkce, fun, summary-view, version
   js/io/                      api.js (fetch + auth header), store.js (localStorage), sync.js (pending queue), auth.js (Cognito)
   js/ui/                      dom.js, home, workout, picker, bodymap, body-data, summary, history, login

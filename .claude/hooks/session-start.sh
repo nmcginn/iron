@@ -12,9 +12,6 @@ if [ -x /opt/pw-browsers/chromium ] && [ -n "${CLAUDE_ENV_FILE:-}" ]; then
   echo 'export PLAYWRIGHT_CHROMIUM_PATH=/opt/pw-browsers/chromium' >> "$CLAUDE_ENV_FILE"
 fi
 
-# Before M0 there is nothing to install.
-[ -f Cargo.toml ] || exit 0
-
 # rust-toolchain.toml makes rustup install the pinned toolchain on first use.
 cargo fetch --locked
 

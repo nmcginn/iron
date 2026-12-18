@@ -14,9 +14,9 @@ If a task is larger than one PR, land the smallest **complete** slice: one the m
 
 Update this at the end of every session.
 
-- Current: the setup PR is open. Nothing is built yet.
-- Next up: M0.
-- Open PRs waiting on review: the setup PR.
+- Current: M0 is done; `make check` is real and CI is on. No domain code yet.
+- Next up: M1.
+- Open PRs waiting on review: the M0 PR.
 - Maintainer to-dos. None of these block the loop until M12's first real deploy; `docs/DEPLOY.md` (written in M12) gives the exact steps:
   - Pick the app's domain name.
   - Create a Google OAuth client.
@@ -33,84 +33,6 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 ---
 
 ## Open
-
-### M0: Bootstrap the toolchain
-
-- [ ] **Make `make check` real, and turn CI on.**
-  *Needs:* nothing.
-
-  **Rust:**
-  - Create a Cargo workspace at the root (`Cargo.toml` with `members = ["crates/*"]`, `resolver = "3"`, edition 2024).
-  - Crates:
-    - `crates/tetsu-core` (lib, no dependencies yet).
-    - `crates/tetsu-api`: lib, plus bins `tetsu-lambda` (`src/bin/lambda.rs`) and `tetsu-local` (`src/bin/local.rs`). Deps: `axum`, `tokio` (rt-multi-thread, macros), `tower-http` (fs), `serde`, `serde_json`, `thiserror`, `anyhow` (bins only), `lambda_http`.
-  - Pin `rust-toolchain.toml` to `channel = "1.97.0"` with `components = ["clippy", "rustfmt"]`, and set `rust-version = "1.97"`.
-  - Add workspace `[lints]`:
-    - `unsafe_code = "forbid"`
-    - clippy `unwrap_used`, `expect_used` and `panic` = `"deny"`
-    - `clippy.toml` with `allow-unwrap-in-tests = true` and `allow-expect-in-tests = true`
-  - `tetsu-api` exposes `pub fn router(state: AppState) -> axum::Router` with `GET /api/health` returning `{"ok":true,"version":"dev"}`. `version` comes from the `TETSU_VERSION` env var at startup, defaulting to `"dev"`.
-  - `tetsu-local` serves `web/` with `ServeDir` and nests the router. It listens on `--port` (default 8080) on 127.0.0.1.
-  - `tetsu-lambda` runs the same router under `lambda_http::run`. It needs no AWS deps yet.
-
-  **Web:**
-  - Add `web/index.html` (title "Tetsu", `<h1>鉄 Tetsu</h1>`, viewport meta, `<script type="module" src="js/main.js">`) and `web/css/app.css` with `:root` variables per PLAN § Look and feel.
-  - `web/js/main.js` sets `document.body.dataset.ready = "true"`.
-  - Add an empty `web/js/core/` containing `version.js` (`export const APP_VERSION = "dev";`).
-  - Add `web/config.js`: `export default { apiBase: "/api", auth: { mode: "dev", user: "dev:me" } };`.
-
-  **Dev-only npm tooling.** This is never shipped, and `web/` gets no npm runtime dependencies.
-  - Root `package.json` with `"private": true`, `"type": "module"`, `engines.node`.
-  - devDependencies: `@biomejs/biome`, `typescript`, `@playwright/test`.
-  - Pin `.nvmrc` to `22.23.5`.
-  - `tsconfig.json`: `checkJs`, `noEmit`, `strict`, lib `["ES2023","DOM","DOM.Iterable"]`, covering `web/js/**` (excluding core), `tests/**` and `tools/**`.
-  - `tsconfig.core.json`: lib `["ES2023"]` only, no DOM, covering `web/js/core/**`. This makes DOM use in core a type error (D4).
-  - `biome.json` for formatting and linting `web/js`, `tests`, `tools`.
-  - `playwright.config.js`:
-    - `webServer` runs `cargo run --bin tetsu-local -- --port 4173`.
-    - Projects for `mobile` (380×800) and `desktop` (1280×800).
-    - Launches with `executablePath` from `PLAYWRIGHT_CHROMIUM_PATH` when that env var is set.
-    - `outputDir` is `test-results/`.
-    - `--trace off`.
-
-  **Infra:**
-  - Pin `.opentofu-version` to `1.13.12`.
-  - Add `infra/app/versions.tf`: `required_version`, the `hashicorp/aws` provider pinned with `~>`, and an empty `backend "s3" {}`.
-  - Add `infra/app/main.tf` with `provider "aws" { region = "us-east-1" }`.
-  - Add `infra/app/tests/smoke.tftest.hcl` using `mock_provider "aws"` with one trivially passing `run`.
-  - Commit `.terraform.lock.hcl`.
-
-  **Makefile** targets:
-  - `help`
-  - `install` (`cargo fetch` + `npm ci`)
-  - `run` (`cargo run --bin tetsu-local`)
-  - `fmt` and `fmt-check` (cargo fmt and biome format)
-  - `lint` (`cargo clippy --all-targets -- -D warnings` + `biome lint`)
-  - `typecheck` (`npx tsc -p tsconfig.json` and `npx tsc -p tsconfig.core.json`)
-  - `boundary`: fails if `cargo tree -p tetsu-core -e normal` mentions `tokio|axum|aws|hyper|lambda`
-  - `test` (`cargo test --workspace` + `node --test tests/js/`)
-  - `doc` (`RUSTDOCFLAGS=-D warnings cargo doc --no-deps`)
-  - `e2e` (`npx playwright test --trace off`)
-  - `infra-check`: `tofu fmt -check -recursive infra`, plus `tofu -chdir=infra/app init -backend=false -input=false`, `validate` and `test`
-  - `check`, which chains `fmt-check lint typecheck boundary test doc e2e infra-check`
-
-  **Tests:**
-  - Rust: `health_returns_ok_with_version` via `oneshot`.
-  - JS: `tests/js/boundary.test.js` scans `web/js/core/**/*.js` and fails on `document`, `window`, `localStorage`, `fetch(`, `Date.now(`, `new Date()`, `Math.random(` or `crypto.`, naming the file and line.
-  - JS: `tests/js/budget.test.js` enforces the size budgets in PLAN § Testing strategy and skips files that don't exist yet.
-  - E2E: `tests/e2e/smoke.spec.js` loads `/`, expects the heading, `body[data-ready=true]`, zero console errors, and no horizontal scroll at 380 px, then saves a screenshot.
-
-  **CI and hook:**
-  - In `.github/workflows/ci.yml`, delete the gate step and every `if:` that references it.
-  - Make sure the session-start hook works: install `tofu` from GitHub releases, `cargo fetch`, `npm ci`.
-  - Add `target/`, `node_modules/`, `test-results/`, `playwright-report/`, `infra/**/.terraform/` and `*.tfstate*` to `.gitignore`.
-
-  *Acceptance:* `make check` passes locally and in CI. The CI gate step is removed, so CI fails on a red check. The session-start hook installs everything in a fresh cloud session. Each of these fails `make check`:
-  - the smoke e2e, if `index.html` doesn't load or logs a console error
-  - the boundary test, if `document` appears in `web/js/core/x.js` (prove it with a unit test of the scanner function, not by committing a bad file)
-  - `make boundary`, if `tokio` is added to `tetsu-core`
-
-  `docs/ARCHITECTURE.md` **Shape** is as-built.
 
 ### M1: Workout domain and records (`tetsu-core`)
 
@@ -565,7 +487,7 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 
 ## Done
 
-(Nothing yet.)
+- **M0: Bootstrap the toolchain.** Cargo workspace with `/api/health`, `web/` skeleton, dev-only npm tooling, `infra/app` skeleton, `make check` and CI un-gated (D3, D18).
 
 ---
 
