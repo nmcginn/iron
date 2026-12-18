@@ -109,3 +109,11 @@ Rust 1.100.1 and Node 24.24.0 (the current stable and the Active LTS; the roadma
 
 "Compare against workouts that started earlier" is a core rule, so core owns it: `rebuild_before(workouts, target)` keeps only workouts ordered before `target` by `(started_at, id)` and never `target`'s own id, so an edited or moved workout is never judged against its old self. The API's slow path calls it rather than reimplementing the filter.
 
+### 22. Catalog build details PLAN left open
+
+- A "v. N" variant counts as having a base only if the base survived the equipment and cardio filters and has the same dataset `equipment` value (not just the same group), so a dropped exercise never causes a kept one to vanish.
+- A word that opens a parenthetical counts as "first" in Title Case: "Curl (With Rope)", not "Curl (with Rope)". `pov` and `ez` are written as initialisms.
+- Extra dataset quirks handled beyond PLAN's table: a bare trailing "male"/"female", underscores, and the "в°" mis-encoding of "°".
+- The committed catalog is 189 KiB of the 200 KiB budget. Adding fields to `exercises.json` means trimming something else first.
+- `instructions.json` is English only (`instruction_steps.en`, else the plain `instructions.en`) and about 495 KiB. It is lazily loaded and outside the 200 KB catalog budget.
+- Output is one exercise per line, sorted by id, so regenerating is byte-identical and a dataset update diffs readably.

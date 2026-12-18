@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install run fmt fmt-check lint typecheck boundary test doc e2e infra-check check
+.PHONY: help install run catalog fmt fmt-check lint typecheck boundary test doc e2e infra-check check
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -10,6 +10,10 @@ install: ## Fetch Rust and npm dependencies (dev tooling only)
 
 run: ## Local server on http://localhost:8080 (web/ + /api, in-memory store)
 	cargo run --bin tetsu-local
+
+catalog: ## Regenerate web/data/ from a dataset clone: make catalog DATASET=/path/to/exercises-dataset
+	@test -n "$(DATASET)" || { echo "Usage: make catalog DATASET=/path/to/exercises-dataset"; exit 2; }
+	node tools/build-catalog.mjs "$(DATASET)"
 
 fmt: ## Format Rust and web code
 	cargo fmt --all
