@@ -14,9 +14,9 @@ If a task is larger than one PR, land the smallest **complete** slice: one the m
 
 Update this at the end of every session.
 
-- Current: M0, M1 and M2 are done. `tetsu-core` has validation, volume, Epley, stats and summaries, and `web/data/` holds the committed catalog; nothing serves either yet.
-- Next up: M3 (API over `MemoryStore`), then M4 (client workout state).
-- Open PRs waiting on review: the M2 PR (a Dependabot bump is also open).
+- Current: M0 to M3 are done. `tetsu-api` serves every PLAN § API route for stats and workouts over `MemoryStore` (`make run`); the browser doesn't call it yet.
+- Next up: M4 (client workout state), then M5 (workout UI).
+- Open PRs waiting on review: the M3 PR (a Dependabot bump is also open).
 - Maintainer to-dos. None of these block the loop until M12's first real deploy; `docs/DEPLOY.md` (written in M12) gives the exact steps:
   - Pick the app's domain name.
   - Create a Google OAuth client.
@@ -33,47 +33,6 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 ---
 
 ## Open
-
-### M3: HTTP API over an in-memory store, and the local dev server
-
-- [ ] **Every M1-backed route in PLAN § API works against `MemoryStore`, and `make run` gives a usable local backend.**
-  *Needs:* M1.
-
-  **Files:** `crates/tetsu-api/src/{lib.rs,routes.rs,auth.rs,store.rs,memory.rs,error.rs}`.
-
-  **Core API to use (D21):** `tetsu_core::{validate, summarize, Stats}`; on the slow path (edit, delete, back-dated create) get `prior` from `Stats::rebuild_before(&all, &workout)` and the new stats from `Stats::rebuild(&all)`.
-
-  **Store:**
-  - `#[async_trait]` or native async trait `Store: Send + Sync`, with methods `get_stats(user) -> (Stats, version: u64)` (version 0 and empty `Stats` for a new user), `put_stats(user, stats, expected_version) -> Result<(), StoreError::Conflict|..>`, `get_workout`, `put_workout(user, workout, summary)`, `delete_workout`, `list_workouts(user, limit, cursor)` and `all_workouts(user)`.
-  - `MemoryStore` uses `tokio::sync::RwLock<HashMap<..>>`.
-
-  **Auth:** an axum extractor `UserId`. Its behaviour depends on `AuthMode` in `AppState`:
-  - `AuthMode::Dev` accepts `Authorization: Bearer dev:<name>`.
-  - `AuthMode::ApiGateway` reads `lambda_http::request::RequestContext` → `authorizer.jwt.claims["sub"]`.
-  - Anything else → 401 `{"error":"Sign in required."}`.
-
-  **Handlers** follow PLAN § API and § Storage:
-  - The create fast path versus the rebuild path.
-  - Identical re-PUT returns the stored summary with no writes. Test this with a write counter in `MemoryStore`.
-  - Optimistic-lock retry up to 3 times, then 409.
-  - 256 KB body limit.
-  - Path `{id}` ≠ `body.id` → 400.
-  - `limit` outside 1–50 → 400.
-  - Cursor is opaque: the last id, base64url encoded.
-
-  **Local server:** `tetsu-local` uses `AuthMode::Dev` and `MemoryStore`. Document `make run` in the README.
-
-  *Acceptance:*
-  - `oneshot` tests cover every row and status code in PLAN § API, including:
-    - 401 without auth in both modes
-    - in `ApiGateway` mode, a `Bearer dev:x` header is rejected (401)
-    - a second user cannot read, list or delete the first user's workout (404 and an empty list)
-    - PUT then GET round-trips
-    - a back-dated PUT triggers rebuild and correct records
-    - DELETE of the record-holding workout makes the stats fall back to the next best
-    - pagination over 45 workouts with `limit=20` returns 20, 20 and 5 with no duplicates, newest first
-    - 413 for a 300 KB body
-  - `make check` passes.
 
 ### M4: Client workout state and local persistence (pure JS)
 
@@ -199,7 +158,8 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 
   **DynamoStore:**
   - Implements `Store` per PLAN § Storage, using table name env `TABLE_NAME`.
-  - Uses a conditional put on `version` for stats: `attribute_not_exists(pk) OR version = :expected`. `ConditionalCheckFailed` maps to `StoreError::Conflict`.
+  - `commit` is one `TransactWriteItems` (D23): the workout put or delete plus the stats put, with the stats condition `attribute_not_exists(pk) OR version = :expected`. A cancelled transaction caused by that condition maps to `StoreError::Conflict`. `load` is one read of the stats and the workout item (a `BatchGetItem` or a `Query` on the user's partition).
+  - `list_workouts` is a `Query` with `ScanIndexForward=false`, `begins_with(sk, "WORKOUT#")`, and `ExclusiveStartKey` from the `after` id.
   - Item marshalling lives in pure functions, `workout_to_item`/`item_to_workout` and `stats_to_item`/`item_to_stats`, over `HashMap<String, AttributeValue>`.
 
   **`tetsu-lambda`:**
@@ -216,7 +176,7 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 
   *Acceptance:*
   - Marshalling round-trip tests for workout, stats and custom exercise items, including notes with unicode and an empty `last_sets`.
-  - A test asserts the conditional-expression string and attribute values built for stats puts. Factor the request-building into a pure function so this needs no client.
+  - A test asserts the condition expression and attribute values built for the stats half of a commit. Factor the request-building into a pure function so this needs no client.
   - Presignup unit tests (pure `decide(email, allowlist) -> Result`) cover: allowed, different case, surrounding whitespace in the list, missing email attribute (reject), and an empty allowlist (reject everyone).
   - No test touches AWS. `make check` passes.
 
@@ -418,6 +378,7 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 - **M0: Bootstrap the toolchain.** Cargo workspace with `/api/health`, `web/` skeleton, dev-only npm tooling, `infra/app` skeleton, `make check` and CI un-gated (D3, D18).
 - **M1: Workout domain and records.** `tetsu-core` validates workouts and computes volume, Epley, stats, summaries and `Stats::rebuild_before`, with sentence-named tests and a proptest (D19, D20, D21).
 - **M2: Exercise catalog.** `tools/build-catalog.mjs` + `catalog-lib.mjs` generate the committed `web/data/` (1,046 exercises, 189 KiB), `core/regions.js` holds the 17 regions, `make catalog`, and `THIRD_PARTY_NOTICES.md` (D22).
+- **M3: HTTP API over an in-memory store.** `/api/stats` and `/api/workouts` routes with dev and API Gateway auth, `MemoryStore` and an atomic `Store::commit`; `make run` now has a working backend (D23).
 
 ---
 

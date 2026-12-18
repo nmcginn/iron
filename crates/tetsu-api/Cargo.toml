@@ -24,12 +24,18 @@ path = "src/bin/local.rs"
 
 [dependencies]
 anyhow = "1"
+async-trait = "0.1.92"
 axum = "0.8"
+base64 = "0.22"
 lambda_http = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tetsu-core = { version = "0.1.0", path = "../tetsu-core" }
+thiserror = "2"
+time = { version = "0.3", features = ["serde", "formatting", "parsing"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
 tower-http = { version = "0.6", features = ["fs"] }
+uuid = { version = "1", features = ["serde"] }
 
 [dev-dependencies]
 http-body-util = "0.1"

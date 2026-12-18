@@ -92,6 +92,20 @@ impl Stats {
     }
 
     /// Stats from scratch, in `(started_at, id)` order whatever order `workouts` is in.
+    /// The `(started_at, id)` of the latest workout these stats count, or `None` when empty.
+    ///
+    /// Every counted workout has at least one exercise, and each exercise remembers the
+    /// last workout it appeared in, so the maximum over exercises is the latest workout.
+    /// The API uses this to tell a plain "log a new workout" (incremental update) from a
+    /// back-dated one (rebuild) without reading any workouts (PLAN § Storage).
+    #[must_use]
+    pub fn latest_sort_key(&self) -> Option<(OffsetDateTime, Uuid)> {
+        self.exercises
+            .values()
+            .map(|s| (s.last_done_at, s.last_workout_id))
+            .max()
+    }
+
     #[must_use]
     pub fn rebuild(workouts: &[Workout]) -> Self {
         Self::rebuild_from(workouts.iter())

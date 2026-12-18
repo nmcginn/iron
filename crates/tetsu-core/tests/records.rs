@@ -457,3 +457,25 @@ fn weights_with_102_25_lb_round_before_they_are_compared() {
     assert_eq!(s.volume_lb, 1023.0);
     assert!(s.is_volume_record);
 }
+
+#[test]
+fn latest_sort_key_of_empty_stats_is_none() {
+    assert_eq!(Stats::default().latest_sort_key(), None);
+}
+
+#[test]
+fn latest_sort_key_is_the_latest_started_workout_even_if_it_was_saved_first() {
+    // Saved in the order 1, 2, but workout 1 started later: a back-dated second save.
+    let later = simple(1, 20, &[(100.0, 10)]);
+    let earlier = workout(2, 5, vec![entry("0099", &[(50.0, 10)])]);
+    let stats = Stats::rebuild(&[later.clone(), earlier]);
+    assert_eq!(stats.latest_sort_key(), Some(later.sort_key()));
+}
+
+#[test]
+fn latest_sort_key_breaks_a_same_start_tie_by_id() {
+    let a = workout(1, 7, vec![entry("0007", &[(10.0, 10)])]);
+    let b = workout(2, 7, vec![entry("0008", &[(10.0, 10)])]);
+    let stats = Stats::rebuild(&[b.clone(), a]);
+    assert_eq!(stats.latest_sort_key(), Some(b.sort_key()));
+}

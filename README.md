@@ -14,7 +14,13 @@ make run       # http://localhost:8080, in-memory backend, dev sign-in
 make check     # everything CI runs; run before pushing
 ```
 
-These commands arrive with milestone M0. Requirements:
+`make run` serves `web/` and the API with an in-memory store, so data is gone when you stop it. Try the API with the dev token, where `dev:me` is the signed-in user:
+
+```sh
+curl -H 'Authorization: Bearer dev:me' http://localhost:8080/api/stats
+```
+
+Requirements:
 
 - Rust, pinned in `rust-toolchain.toml`. rustup installs it automatically.
 - Node, pinned in `.nvmrc`. It's used only for dev tooling and tests; nothing from npm ships to the browser.

@@ -1,0 +1,945 @@
+//! Every route and status code in PLAN § API, driven through the real router with
+//! `tower::ServiceExt::oneshot` over `MemoryStore`. No network, no AWS.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use axum::{
+    Router,
+    body::Body,
+    http::{Method, Request, StatusCode},
+};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use tetsu_api::{
+    AppState, AuthMode, Change, Loaded, MemoryStore, Store, StoreError, StoredWorkout, router,
+};
+use tetsu_core::{Stats, Workout};
+use tower::ServiceExt;
+use uuid::Uuid;
+
+// ---------- helpers ----------
+
+struct Api {
+    app: Router,
+    store: Arc<MemoryStore>,
+}
+
+fn api() -> Api {
+    let store = Arc::new(MemoryStore::new());
+    let state = AppState {
+        version: "test".to_owned(),
+        auth: AuthMode::Dev,
+        store: store.clone(),
+    };
+    Api {
+        app: router(state),
+        store,
+    }
+}
+
+/// A deterministic, time-ordered id, like a UUIDv7.
+fn id(n: u128) -> Uuid {
+    Uuid::from_u128(n)
+}
+
+/// A one-exercise workout that started on 2026-12-`day` at 17:00 UTC and lasted an hour.
+fn workout(n: u128, day: u8, sets: &[(f64, u32)]) -> Value {
+    workout_with("0007", n, day, sets)
+}
+
+fn workout_with(exercise: &str, n: u128, day: u8, sets: &[(f64, u32)]) -> Value {
+    let sets: Vec<Value> = sets
+        .iter()
+        .map(|(w, r)| json!({"weight_lb": w, "reps": r}))
+        .collect();
+    json!({
+        "id": id(n),
+        "started_at": format!("2026-12-{day:02}T17:00:00Z"),
+        "ended_at": format!("2026-12-{day:02}T18:00:00Z"),
+        "notes": "",
+        "exercises": [{"exercise_id": exercise, "sets": sets}],
+    })
+}
+
+struct Reply {
+    status: StatusCode,
+    text: String,
+}
+
+impl Reply {
+    fn json(&self) -> Value {
+        serde_json::from_str(&self.text)
+            .unwrap_or_else(|e| panic!("body isn't JSON ({e}): {}", self.text))
+    }
+}
+
+async fn call(
+    app: &Router,
+    method: Method,
+    uri: &str,
+    auth: Option<&str>,
+    body: Option<String>,
+) -> Reply {
+    let mut req = Request::builder().method(method).uri(uri);
+    if let Some(a) = auth {
+        req = req.header("authorization", a);
+    }
+    if body.is_some() {
+        req = req.header("content-type", "application/json");
+    }
+    let req = req.body(body.map_or_else(Body::empty, Body::from)).unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    Reply {
+        status,
+        text: String::from_utf8(bytes.to_vec()).unwrap(),
+    }
+}
+
+const ME: &str = "Bearer dev:me";
+const SOMEONE_ELSE: &str = "Bearer dev:other";
+
+impl Api {
+    async fn put_as(&self, auth: &str, w: &Value) -> Reply {
+        let uri = format!("/api/workouts/{}", w["id"].as_str().unwrap());
+        call(
+            &self.app,
+            Method::PUT,
+            &uri,
+            Some(auth),
+            Some(w.to_string()),
+        )
+        .await
+    }
+    async fn put(&self, w: &Value) -> Reply {
+        self.put_as(ME, w).await
+    }
+    async fn get_as(&self, auth: &str, uri: &str) -> Reply {
+        call(&self.app, Method::GET, uri, Some(auth), None).await
+    }
+    async fn get(&self, uri: &str) -> Reply {
+        self.get_as(ME, uri).await
+    }
+    async fn delete_as(&self, auth: &str, n: u128) -> Reply {
+        let uri = format!("/api/workouts/{}", id(n));
+        call(&self.app, Method::DELETE, &uri, Some(auth), None).await
+    }
+    async fn delete(&self, n: u128) -> Reply {
+        self.delete_as(ME, n).await
+    }
+}
+
+// ---------- health and routing ----------
+
+#[tokio::test]
+async fn health_needs_no_auth_and_reports_the_version() {
+    let api = api();
+    let res = call(&api.app, Method::GET, "/api/health", None, None).await;
+    assert_eq!(res.status, 200);
+    assert_eq!(res.json(), json!({"ok": true, "version": "test"}));
+}
+
+#[tokio::test]
+async fn unknown_api_route_is_404() {
+    let api = api();
+    let res = call(&api.app, Method::GET, "/api/nope", Some(ME), None).await;
+    assert_eq!(res.status, 404);
+}
+
+// ---------- auth ----------
+
+#[tokio::test]
+async fn every_route_but_health_needs_a_user() {
+    let api = api();
+    let a_workout = workout(1, 1, &[(100.0, 10)]).to_string();
+    let a_path = format!("/api/workouts/{}", id(1));
+    let cases = [
+        (Method::GET, "/api/stats".to_owned(), None),
+        (Method::GET, "/api/workouts".to_owned(), None),
+        (Method::GET, a_path.clone(), None),
+        (Method::PUT, a_path.clone(), Some(a_workout)),
+        (Method::DELETE, a_path, None),
+    ];
+    for (method, uri, body) in cases {
+        for auth in [
+            None,
+            Some("Bearer nope"),
+            Some("Bearer dev:"),
+            Some("Basic dev:me"),
+        ] {
+            let res = call(&api.app, method.clone(), &uri, auth, body.clone()).await;
+            assert_eq!(res.status, 401, "{method} {uri} with {auth:?}");
+            assert_eq!(res.json(), json!({"error": "Sign in required."}));
+        }
+    }
+    assert_eq!(
+        api.store.commit_count(),
+        0,
+        "an unauthenticated PUT must not write"
+    );
+}
+
+fn gateway_api() -> Api {
+    let store = Arc::new(MemoryStore::new());
+    let state = AppState {
+        version: "test".to_owned(),
+        auth: AuthMode::ApiGateway,
+        store: store.clone(),
+    };
+    Api {
+        app: router(state),
+        store,
+    }
+}
+
+/// What API Gateway's JWT authorizer attaches to the request.
+fn gateway_context(claims: Value) -> lambda_http::request::RequestContext {
+    let ctx: lambda_http::aws_lambda_events::apigw::ApiGatewayV2httpRequestContext = serde_json::from_value(json!({
+        "http": {"method": "GET", "path": "/api/stats", "protocol": "HTTP/1.1", "sourceIp": "1.2.3.4", "userAgent": "t"},
+        "authorizer": {"jwt": {"claims": claims, "scopes": null}},
+    }))
+    .unwrap();
+    lambda_http::request::RequestContext::ApiGatewayV2(ctx)
+}
+
+async fn gateway_get(
+    api: &Api,
+    auth: Option<&str>,
+    ctx: Option<lambda_http::request::RequestContext>,
+) -> Reply {
+    let mut req = Request::builder().uri("/api/stats");
+    if let Some(a) = auth {
+        req = req.header("authorization", a);
+    }
+    let mut req = req.body(Body::empty()).unwrap();
+    if let Some(ctx) = ctx {
+        req.extensions_mut().insert(ctx);
+    }
+    let res = api.app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    Reply {
+        status,
+        text: String::from_utf8(bytes.to_vec()).unwrap(),
+    }
+}
+
+#[tokio::test]
+async fn gateway_mode_without_a_verified_user_is_401() {
+    let api = gateway_api();
+    let res = gateway_get(&api, None, None).await;
+    assert_eq!(res.status, 401);
+    assert_eq!(res.json(), json!({"error": "Sign in required."}));
+}
+
+#[tokio::test]
+async fn gateway_mode_rejects_the_dev_bearer_token() {
+    let api = gateway_api();
+    let res = gateway_get(&api, Some("Bearer dev:x"), None).await;
+    assert_eq!(res.status, 401);
+    // Even next to a real context, the header is never what identifies the user.
+    let ctx = gateway_context(json!({}));
+    let res = gateway_get(&api, Some("Bearer dev:x"), Some(ctx)).await;
+    assert_eq!(
+        res.status, 401,
+        "a context without a sub claim is not a user"
+    );
+}
+
+#[tokio::test]
+async fn gateway_mode_uses_the_sub_claim_as_the_user() {
+    let api = gateway_api();
+    let ctx = || gateway_context(json!({"sub": "abc-123"}));
+    let res = gateway_get(&api, None, Some(ctx())).await;
+    assert_eq!(res.status, 200);
+
+    // The user's data is under their sub, not under a dev name.
+    let w = workout(1, 1, &[(100.0, 10)]);
+    let mut req = Request::builder()
+        .method(Method::PUT)
+        .uri(format!("/api/workouts/{}", id(1)))
+        .body(Body::from(w.to_string()))
+        .unwrap();
+    req.extensions_mut().insert(ctx());
+    let res = api.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), 200);
+    assert!(
+        api.store
+            .get_workout("abc-123", id(1))
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[tokio::test]
+async fn dev_mode_names_the_user_from_the_token() {
+    let api = api();
+    api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    assert!(
+        api.store
+            .get_workout("dev:me", id(1))
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
+
+// ---------- stats ----------
+
+#[tokio::test]
+async fn an_empty_account_has_empty_stats_not_404() {
+    let api = api();
+    let res = api.get("/api/stats").await;
+    assert_eq!(res.status, 200);
+    assert_eq!(
+        res.json(),
+        json!({"workouts": 0, "best_workout_volume_lb": null, "exercises": {}})
+    );
+}
+
+// ---------- PUT and GET ----------
+
+#[tokio::test]
+async fn put_then_get_round_trips_the_workout_and_its_summary() {
+    let api = api();
+    let w = workout(1, 1, &[(100.0, 10), (100.0, 10), (100.0, 10)]);
+    let put = api.put(&w).await;
+    assert_eq!(put.status, 200, "{}", put.text);
+    let got = api.get(&format!("/api/workouts/{}", id(1))).await;
+    assert_eq!(got.status, 200);
+    assert_eq!(got.json(), put.json());
+    // JSON `100` and `100.0` are different `Value`s, so compare the numbers, not the text.
+    let sets = |v: &Value| -> Vec<(f64, u64)> {
+        v["exercises"][0]["sets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| {
+                (
+                    s["weight_lb"].as_f64().unwrap(),
+                    s["reps"].as_u64().unwrap(),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(sets(&got.json()["workout"]), sets(&w));
+}
+
+#[tokio::test]
+async fn first_workout_ever_has_firsts_and_no_records() {
+    let api = api();
+    let res = api
+        .put(&workout(1, 1, &[(100.0, 10), (100.0, 10), (100.0, 10)]))
+        .await;
+    let summary = &res.json()["summary"];
+    assert_eq!(summary["volume_lb"], 3000, "3 x 100 lb x 10");
+    assert_eq!(summary["set_count"], 3);
+    assert_eq!(summary["rep_count"], 30);
+    assert_eq!(summary["duration_s"], 3600);
+    assert_eq!(summary["firsts"], json!(["0007"]));
+    assert_eq!(summary["records"], json!([]));
+    assert_eq!(summary["previous_best_volume_lb"], Value::Null);
+    assert_eq!(summary["is_volume_record"], false);
+    assert!(
+        res.text.contains("\"volume_lb\":3000,"),
+        "whole pounds have no .0: {}",
+        res.text
+    );
+}
+
+#[tokio::test]
+async fn a_second_heavier_workout_sets_records_against_the_first() {
+    let api = api();
+    api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    let res = api.put(&workout(2, 2, &[(110.0, 10)])).await;
+    let summary = res.json()["summary"].clone();
+    assert_eq!(summary["is_volume_record"], true);
+    assert_eq!(summary["previous_best_volume_lb"], 1000);
+    let kinds: Vec<&str> = summary["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["heaviest", "e1rm", "volume"]);
+    assert_eq!(summary["firsts"], json!([]));
+}
+
+#[tokio::test]
+async fn repeating_a_workout_exactly_is_a_tie_and_no_record() {
+    let api = api();
+    api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    let res = api.put(&workout(2, 2, &[(100.0, 10)])).await;
+    let summary = &res.json()["summary"];
+    assert_eq!(summary["records"], json!([]));
+    assert_eq!(summary["is_volume_record"], false);
+}
+
+#[tokio::test]
+async fn weights_are_rounded_to_a_tenth_of_a_pound() {
+    let api = api();
+    let res = api.put(&workout(1, 1, &[(102.25, 10)])).await;
+    assert_eq!(
+        res.json()["workout"]["exercises"][0]["sets"][0]["weight_lb"],
+        102.3
+    );
+}
+
+#[tokio::test]
+async fn bodyweight_sets_are_saved_with_zero_volume() {
+    let api = api();
+    let res = api.put(&workout_with("0100", 1, 1, &[(0.0, 15)])).await;
+    assert_eq!(res.status, 200);
+    assert_eq!(res.json()["summary"]["volume_lb"], 0);
+}
+
+#[tokio::test]
+async fn put_updates_stats() {
+    let api = api();
+    api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    let stats = api.get("/api/stats").await.json();
+    assert_eq!(stats["workouts"], 1);
+    assert_eq!(stats["best_workout_volume_lb"]["value"], 1000);
+    assert_eq!(
+        stats["exercises"]["0007"]["last_sets"],
+        json!([{"weight_lb": 100, "reps": 10}])
+    );
+    assert_eq!(stats["exercises"]["0007"]["times_done"], 1);
+}
+
+#[tokio::test]
+async fn an_id_in_the_path_that_differs_from_the_body_is_400() {
+    let api = api();
+    let w = workout(1, 1, &[(100.0, 10)]);
+    let uri = format!("/api/workouts/{}", id(2));
+    let res = call(&api.app, Method::PUT, &uri, Some(ME), Some(w.to_string())).await;
+    assert_eq!(res.status, 400);
+    assert!(
+        res.json()["error"]
+            .as_str()
+            .unwrap()
+            .contains("doesn't match")
+    );
+    assert_eq!(api.store.commit_count(), 0);
+}
+
+#[tokio::test]
+async fn a_workout_that_breaks_a_limit_is_400_with_a_message_saying_what_to_change() {
+    let api = api();
+    let mut w = workout(1, 1, &[(100.0, 10)]);
+    w["exercises"] = json!([]);
+    let res = api.put(&w).await;
+    assert_eq!(res.status, 400);
+    assert!(
+        res.json()["error"]
+            .as_str()
+            .unwrap()
+            .contains("Add at least one exercise")
+    );
+
+    let res = api.put(&workout(2, 1, &[(1001.0, 10)])).await;
+    assert_eq!(res.status, 400);
+    let res = api.put(&workout(3, 1, &[(100.0, 0)])).await;
+    assert_eq!(res.status, 400);
+    assert_eq!(api.store.commit_count(), 0);
+}
+
+#[tokio::test]
+async fn unreadable_json_and_bad_ids_are_400_with_a_json_error() {
+    let api = api();
+    let uri = format!("/api/workouts/{}", id(1));
+    let res = call(
+        &api.app,
+        Method::PUT,
+        &uri,
+        Some(ME),
+        Some("{not json".to_owned()),
+    )
+    .await;
+    assert_eq!(res.status, 400);
+    assert!(res.json()["error"].is_string());
+
+    let res = call(
+        &api.app,
+        Method::GET,
+        "/api/workouts/not-a-uuid",
+        Some(ME),
+        None,
+    )
+    .await;
+    assert_eq!(res.status, 400);
+    let res = call(
+        &api.app,
+        Method::PUT,
+        "/api/workouts/not-a-uuid",
+        Some(ME),
+        Some("{}".to_owned()),
+    )
+    .await;
+    assert_eq!(res.status, 400);
+}
+
+#[tokio::test]
+async fn a_300_kb_body_is_413() {
+    let api = api();
+    let mut w = workout(1, 1, &[(100.0, 10)]);
+    w["notes"] = json!("x".repeat(300 * 1024));
+    let res = api.put(&w).await;
+    assert_eq!(res.status, 413);
+    assert!(res.json()["error"].as_str().unwrap().contains("256 KB"));
+    assert_eq!(api.store.commit_count(), 0);
+}
+
+#[tokio::test]
+async fn getting_a_workout_that_does_not_exist_is_404() {
+    let api = api();
+    let res = api.get(&format!("/api/workouts/{}", id(9))).await;
+    assert_eq!(res.status, 404);
+    assert!(res.json()["error"].is_string());
+}
+
+// ---------- idempotency ----------
+
+#[tokio::test]
+async fn an_identical_re_put_returns_the_stored_summary_and_writes_nothing() {
+    let api = api();
+    let w = workout(1, 1, &[(100.0, 10)]);
+    let first = api.put(&w).await;
+    assert_eq!(api.store.commit_count(), 1);
+
+    let again = api.put(&w).await;
+    assert_eq!(again.status, 200);
+    assert_eq!(again.json(), first.json());
+    assert_eq!(api.store.commit_count(), 1, "the retry must not write");
+
+    // A later workout must not change what a retry of the first one returns.
+    api.put(&workout(2, 2, &[(200.0, 10)])).await;
+    let third = api.put(&w).await;
+    assert_eq!(third.json(), first.json());
+    assert_eq!(api.store.commit_count(), 2);
+}
+
+#[tokio::test]
+async fn a_retry_with_the_time_in_another_offset_is_still_identical() {
+    let api = api();
+    let w = workout(1, 1, &[(100.0, 10)]);
+    api.put(&w).await;
+    let mut shifted = w.clone();
+    shifted["started_at"] = json!("2026-12-01T12:00:00-05:00");
+    shifted["ended_at"] = json!("2026-12-01T13:00:00-05:00");
+    let res = api.put(&shifted).await;
+    assert_eq!(res.status, 200);
+    assert_eq!(api.store.commit_count(), 1);
+}
+
+// ---------- back-dated and edited workouts ----------
+
+#[tokio::test]
+async fn a_back_dated_put_is_judged_only_against_earlier_workouts() {
+    let api = api();
+    api.put(&workout(1, 20, &[(200.0, 10)])).await; // saved first, started last
+    let res = api.put(&workout(2, 5, &[(100.0, 10)])).await; // saved later, started earlier
+    let summary = &res.json()["summary"];
+    assert_eq!(summary["firsts"], json!(["0007"]), "nothing came before it");
+    assert_eq!(summary["records"], json!([]));
+    assert_eq!(summary["previous_best_volume_lb"], Value::Null);
+
+    let stats = api.get("/api/stats").await.json();
+    assert_eq!(stats["workouts"], 2);
+    assert_eq!(stats["best_workout_volume_lb"]["workout_id"], json!(id(1)));
+    let ex = &stats["exercises"]["0007"];
+    assert_eq!(
+        ex["last_workout_id"],
+        json!(id(1)),
+        "the day-20 workout is still the latest"
+    );
+    assert_eq!(ex["last_sets"], json!([{"weight_lb": 200, "reps": 10}]));
+    assert_eq!(ex["times_done"], 2);
+}
+
+#[tokio::test]
+async fn a_back_dated_put_between_two_saved_workouts_gets_the_right_records() {
+    let api = api();
+    api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    api.put(&workout(2, 20, &[(150.0, 10)])).await;
+    // Heavier than day 1, lighter than day 20.
+    let res = api.put(&workout(3, 10, &[(120.0, 10)])).await;
+    let summary = &res.json()["summary"];
+    let heaviest = summary["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["kind"] == "heaviest")
+        .unwrap();
+    assert_eq!(
+        heaviest["previous"], 100,
+        "the later 150 lb workout isn't 'before' it"
+    );
+    assert_eq!(heaviest["value"], 120);
+}
+
+#[tokio::test]
+async fn editing_a_workout_recomputes_its_summary_but_not_later_snapshots() {
+    let api = api();
+    api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    let second = api.put(&workout(2, 2, &[(110.0, 10)])).await;
+    assert_eq!(second.json()["summary"]["is_volume_record"], true);
+
+    // Edit the first workout so it is heavier than the second.
+    let edited = api.put(&workout(1, 1, &[(300.0, 10)])).await;
+    assert_eq!(edited.status, 200);
+    assert_eq!(edited.json()["summary"]["volume_lb"], 3000);
+    assert_eq!(edited.json()["summary"]["firsts"], json!(["0007"]));
+
+    let stored_second = api.get(&format!("/api/workouts/{}", id(2))).await.json();
+    assert_eq!(
+        stored_second["summary"],
+        second.json()["summary"],
+        "later snapshots are untouched"
+    );
+
+    let stats = api.get("/api/stats").await.json();
+    assert_eq!(stats["workouts"], 2, "an edit doesn't add a workout");
+    assert_eq!(stats["exercises"]["0007"]["heaviest_lb"]["value"], 300);
+    assert_eq!(stats["exercises"]["0007"]["last_workout_id"], json!(id(2)));
+}
+
+// ---------- delete ----------
+
+#[tokio::test]
+async fn deleting_the_record_holder_falls_back_to_the_next_best() {
+    let api = api();
+    api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    api.put(&workout(2, 2, &[(110.0, 10)])).await;
+    api.put(&workout(3, 3, &[(120.0, 10)])).await;
+    let before = api.get("/api/stats").await.json();
+    assert_eq!(
+        before["exercises"]["0007"]["heaviest_lb"]["workout_id"],
+        json!(id(3))
+    );
+
+    let res = api.delete(3).await;
+    assert_eq!(res.status, 204);
+    assert!(res.text.is_empty());
+
+    let after = api.get("/api/stats").await.json();
+    assert_eq!(after["workouts"], 2);
+    let ex = &after["exercises"]["0007"];
+    assert_eq!(
+        ex["heaviest_lb"],
+        json!({"value": 110, "workout_id": id(2)})
+    );
+    assert_eq!(ex["last_sets"], json!([{"weight_lb": 110, "reps": 10}]));
+    assert_eq!(
+        after["best_workout_volume_lb"],
+        json!({"value": 1100, "workout_id": id(2)})
+    );
+    assert_eq!(
+        api.get(&format!("/api/workouts/{}", id(3))).await.status,
+        404
+    );
+}
+
+#[tokio::test]
+async fn deleting_the_only_workout_leaves_empty_stats() {
+    let api = api();
+    api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    assert_eq!(api.delete(1).await.status, 204);
+    assert_eq!(
+        api.get("/api/stats").await.json(),
+        json!({"workouts": 0, "best_workout_volume_lb": null, "exercises": {}})
+    );
+}
+
+#[tokio::test]
+async fn deleting_a_missing_workout_is_204_and_writes_nothing() {
+    let api = api();
+    assert_eq!(api.delete(7).await.status, 204);
+    api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    assert_eq!(api.delete(1).await.status, 204);
+    let commits = api.store.commit_count();
+    assert_eq!(api.delete(1).await.status, 204, "deleting twice is fine");
+    assert_eq!(api.store.commit_count(), commits);
+}
+
+#[tokio::test]
+async fn after_a_delete_the_same_workout_can_be_saved_again() {
+    let api = api();
+    let w = workout(1, 1, &[(100.0, 10)]);
+    api.put(&w).await;
+    api.delete(1).await;
+    let res = api.put(&w).await;
+    assert_eq!(res.status, 200);
+    assert_eq!(res.json()["summary"]["firsts"], json!(["0007"]));
+}
+
+// ---------- two users ----------
+
+#[tokio::test]
+async fn a_second_user_cannot_read_list_or_delete_the_first_users_workout() {
+    let api = api();
+    api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    let uri = format!("/api/workouts/{}", id(1));
+
+    assert_eq!(api.get_as(SOMEONE_ELSE, &uri).await.status, 404);
+    let list = api.get_as(SOMEONE_ELSE, "/api/workouts").await;
+    assert_eq!(list.json(), json!({"items": [], "next_cursor": null}));
+    assert_eq!(
+        api.get_as(SOMEONE_ELSE, "/api/stats").await.json()["workouts"],
+        0
+    );
+
+    assert_eq!(api.delete_as(SOMEONE_ELSE, 1).await.status, 204);
+    assert_eq!(
+        api.get(&uri).await.status,
+        200,
+        "the owner's workout survives"
+    );
+    assert_eq!(api.get("/api/stats").await.json()["workouts"], 1);
+}
+
+#[tokio::test]
+async fn two_users_can_save_a_workout_with_the_same_id_independently() {
+    let api = api();
+    let w = workout(1, 1, &[(100.0, 10)]);
+    api.put(&w).await;
+    let theirs = api
+        .put_as(SOMEONE_ELSE, &workout(1, 1, &[(50.0, 10)]))
+        .await;
+    assert_eq!(theirs.status, 200);
+    assert_eq!(theirs.json()["summary"]["firsts"], json!(["0007"]));
+    let mine = api.get(&format!("/api/workouts/{}", id(1))).await.json();
+    assert_eq!(mine["workout"]["exercises"][0]["sets"][0]["weight_lb"], 100);
+}
+
+// ---------- listing ----------
+
+#[tokio::test]
+async fn the_list_has_the_documented_item_shape() {
+    let api = api();
+    let mut w = workout(1, 1, &[(100.0, 10), (100.0, 10)]);
+    w["notes"] = json!("felt strong");
+    api.put(&w).await;
+    let res = api.get("/api/workouts").await;
+    assert_eq!(res.status, 200);
+    assert_eq!(
+        res.json(),
+        json!({"items": [{
+            "id": id(1),
+            "started_at": "2026-12-01T17:00:00Z",
+            "ended_at": "2026-12-01T18:00:00Z",
+            "exercise_ids": ["0007"],
+            "set_count": 2,
+            "volume_lb": 2000,
+            "notes": "felt strong",
+        }], "next_cursor": null})
+    );
+}
+
+#[tokio::test]
+async fn pagination_over_45_workouts_with_limit_20_gives_20_20_5_newest_first() {
+    let api = api();
+    for n in 1..=45_u128 {
+        // Days only go to 28, so reuse a day: ids carry the creation order.
+        let res = api
+            .put(&workout(
+                n,
+                1 + u8::try_from(n % 28).unwrap(),
+                &[(100.0, 10)],
+            ))
+            .await;
+        assert_eq!(res.status, 200, "{}", res.text);
+    }
+    let mut seen: Vec<String> = Vec::new();
+    let mut sizes = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let uri = match &cursor {
+            None => "/api/workouts?limit=20".to_owned(),
+            Some(c) => format!("/api/workouts?limit=20&cursor={c}"),
+        };
+        let page = api.get(&uri).await;
+        assert_eq!(page.status, 200, "{}", page.text);
+        let body = page.json();
+        let items = body["items"].as_array().unwrap();
+        sizes.push(items.len());
+        seen.extend(items.iter().map(|i| i["id"].as_str().unwrap().to_owned()));
+        cursor = body["next_cursor"].as_str().map(str::to_owned);
+        if cursor.is_none() {
+            break;
+        }
+    }
+    assert_eq!(sizes, [20, 20, 5]);
+    let expected: Vec<String> = (1..=45_u128).rev().map(|n| id(n).to_string()).collect();
+    assert_eq!(seen, expected, "newest first, no duplicates, none missing");
+}
+
+#[tokio::test]
+async fn a_list_that_exactly_fills_the_page_has_no_next_cursor() {
+    let api = api();
+    for n in 1..=3 {
+        api.put(&workout(n, 1, &[(100.0, 10)])).await;
+    }
+    let body = api.get("/api/workouts?limit=3").await.json();
+    assert_eq!(body["items"].as_array().unwrap().len(), 3);
+    assert_eq!(body["next_cursor"], Value::Null);
+}
+
+#[tokio::test]
+async fn the_default_page_size_is_20() {
+    let api = api();
+    for n in 1..=25 {
+        api.put(&workout(n, 1, &[(100.0, 10)])).await;
+    }
+    let body = api.get("/api/workouts").await.json();
+    assert_eq!(body["items"].as_array().unwrap().len(), 20);
+    assert!(body["next_cursor"].is_string());
+}
+
+#[tokio::test]
+async fn a_limit_outside_1_to_50_or_a_bad_cursor_is_400() {
+    let api = api();
+    for uri in [
+        "/api/workouts?limit=0",
+        "/api/workouts?limit=51",
+        "/api/workouts?limit=abc",
+        "/api/workouts?limit=-1",
+        "/api/workouts?cursor=!!!",
+        "/api/workouts?cursor=bm90LWEtdXVpZA", // base64url of "not-a-uuid"
+    ] {
+        let res = api.get(uri).await;
+        assert_eq!(res.status, 400, "{uri}");
+        assert!(res.json()["error"].is_string(), "{uri}");
+    }
+    assert_eq!(api.get("/api/workouts?limit=1").await.status, 200);
+    assert_eq!(api.get("/api/workouts?limit=50").await.status, 200);
+}
+
+// ---------- concurrency and failures ----------
+
+#[tokio::test]
+async fn a_stats_conflict_is_retried_and_the_save_still_succeeds() {
+    let api = api();
+    api.store.force_conflicts(2);
+    let res = api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    assert_eq!(res.status, 200, "{}", res.text);
+    assert_eq!(api.store.commit_count(), 1);
+    assert_eq!(api.get("/api/stats").await.json()["workouts"], 1);
+}
+
+#[tokio::test]
+async fn three_conflicts_in_a_row_is_409_and_nothing_is_saved() {
+    let api = api();
+    api.store.force_conflicts(3);
+    let res = api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    assert_eq!(res.status, 409);
+    assert!(res.json()["error"].as_str().unwrap().contains("safe"));
+    assert_eq!(api.get("/api/stats").await.json()["workouts"], 0);
+    assert_eq!(
+        api.get(&format!("/api/workouts/{}", id(1))).await.status,
+        404
+    );
+
+    // The client's retry (same id) then succeeds.
+    assert_eq!(api.put(&workout(1, 1, &[(100.0, 10)])).await.status, 200);
+}
+
+#[tokio::test]
+async fn a_delete_conflict_is_retried_too() {
+    let api = api();
+    api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    api.store.force_conflicts(2);
+    assert_eq!(api.delete(1).await.status, 204);
+    api.put(&workout(2, 2, &[(100.0, 10)])).await;
+    api.store.force_conflicts(3);
+    assert_eq!(api.delete(2).await.status, 409);
+}
+
+#[tokio::test]
+async fn two_saves_at_the_same_time_both_land_in_the_stats() {
+    let api = api();
+    let first = workout(1, 1, &[(100.0, 10)]);
+    let second = workout_with("0008", 2, 2, &[(50.0, 10)]);
+    let (a, b) = tokio::join!(api.put(&first), api.put(&second));
+    assert_eq!(a.status, 200);
+    assert_eq!(b.status, 200);
+    let stats = api.get("/api/stats").await.json();
+    assert_eq!(stats["workouts"], 2);
+    assert_eq!(stats["exercises"].as_object().unwrap().len(), 2);
+}
+
+/// A store whose backend is down, with an error text that must never reach the client.
+struct BrokenStore;
+
+#[async_trait]
+impl Store for BrokenStore {
+    async fn load(&self, _: &str, _: Uuid) -> Result<Loaded, StoreError> {
+        Err(StoreError::Backend(
+            "AccessDeniedException: arn:aws:dynamodb:secret".into(),
+        ))
+    }
+    async fn get_stats(&self, _: &str) -> Result<(Stats, u64), StoreError> {
+        Err(StoreError::Backend(
+            "AccessDeniedException: arn:aws:dynamodb:secret".into(),
+        ))
+    }
+    async fn get_workout(&self, _: &str, _: Uuid) -> Result<Option<StoredWorkout>, StoreError> {
+        Err(StoreError::Backend(
+            "AccessDeniedException: arn:aws:dynamodb:secret".into(),
+        ))
+    }
+    async fn list_workouts(
+        &self,
+        _: &str,
+        _: usize,
+        _: Option<Uuid>,
+    ) -> Result<Vec<StoredWorkout>, StoreError> {
+        Err(StoreError::Backend(
+            "AccessDeniedException: arn:aws:dynamodb:secret".into(),
+        ))
+    }
+    async fn all_workouts(&self, _: &str) -> Result<Vec<Workout>, StoreError> {
+        Err(StoreError::Backend(
+            "AccessDeniedException: arn:aws:dynamodb:secret".into(),
+        ))
+    }
+    async fn commit(&self, _: &str, _: Change<'_>, _: &Stats, _: u64) -> Result<(), StoreError> {
+        Err(StoreError::Backend(
+            "AccessDeniedException: arn:aws:dynamodb:secret".into(),
+        ))
+    }
+}
+
+#[tokio::test]
+async fn a_storage_failure_is_500_with_a_kind_message_and_no_internals() {
+    let state = AppState {
+        version: "test".to_owned(),
+        auth: AuthMode::Dev,
+        store: Arc::new(BrokenStore),
+    };
+    let app = router(state);
+    let w = workout(1, 1, &[(100.0, 10)]);
+    let uri = format!("/api/workouts/{}", id(1));
+    let cases = [
+        call(&app, Method::GET, "/api/stats", Some(ME), None).await,
+        call(&app, Method::GET, "/api/workouts", Some(ME), None).await,
+        call(&app, Method::GET, &uri, Some(ME), None).await,
+        call(&app, Method::PUT, &uri, Some(ME), Some(w.to_string())).await,
+        call(&app, Method::DELETE, &uri, Some(ME), None).await,
+    ];
+    for res in cases {
+        assert_eq!(res.status, 500, "{}", res.text);
+        assert!(!res.text.contains("AccessDenied") && !res.text.contains("arn:"));
+        assert!(
+            res.json()["error"]
+                .as_str()
+                .unwrap()
+                .contains("safe on this phone")
+        );
+    }
+}
