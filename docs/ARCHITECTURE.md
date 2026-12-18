@@ -1,0 +1,69 @@
+# Architecture
+
+## Shape
+
+*Intended until M0 lands, then as-built. Update in every PR that adds, moves, or removes a module.*
+
+```
+Cargo.toml                    workspace (edition 2024)
+crates/
+  tetsu-core/                 pure domain: model, validate, metrics (volume, Epley), stats (apply/rebuild), summary
+  tetsu-api/
+    src/lib.rs                router(AppState); AppState { store, auth: AuthMode }
+    src/routes.rs             handlers per PLAN § API
+    src/auth.rs               UserId extractor: Dev bearer (local only) | API Gateway JWT claims
+    src/store.rs              Store trait + StoreError
+    src/memory.rs             MemoryStore (tests, make run)
+    src/dynamo.rs             DynamoStore, the only AWS SDK user; pure item marshalling fns (M8)
+    src/bin/lambda.rs         lambda_http shell, AuthMode::ApiGateway, DynamoStore
+    src/bin/local.rs          serves web/ + /api on :8080, AuthMode::Dev, MemoryStore
+  tetsu-presignup/            Cognito pre-sign-up allowlist Lambda (M8)
+web/                          served as-is; no build step
+  index.html                  single page, hash routes
+  config.js                   runtime config (dev default; overwritten at deploy)
+  manifest.webmanifest, sw.js, icons/   (M14)
+  css/app.css                 :root design tokens + all styles
+  data/exercises.json         generated catalog (M2)
+  data/instructions.json      generated, lazily loaded (M2)
+  js/main.js                  boot + router
+  js/core/                    pure: workout, search, muscles, regions, format, backoff, uuid7, pkce, fun, summary-view, version
+  js/io/                      api.js (fetch + auth header), store.js (localStorage), sync.js (pending queue), auth.js (Cognito)
+  js/ui/                      dom.js, home, workout, picker, bodymap, body-data, summary, history, login
+tests/
+  js/                         node --test: core units, boundary, budget, catalog, infra-guard
+  e2e/                        Playwright specs against tetsu-local
+tools/                        build-catalog.mjs + catalog-lib.mjs, render-icons.mjs, write-config.mjs
+infra/
+  bootstrap/                  state bucket + GitHub OIDC deploy role (applied once by hand)
+  app/                        DynamoDB, Lambdas, HTTP API, Cognito, S3/CloudFront/ACM; tests/*.tftest.hcl
+docs/                         PLAN, ROADMAP, DECISIONS, ARCHITECTURE, DEPLOY (M12)
+```
+
+## The rule
+
+**Logic is pure, and I/O lives at the edge** (decision 4).
+
+- **`tetsu-core`** may use `serde`, `time`, `uuid` and `thiserror`. It takes time as a parameter and never reads a clock. It never does I/O. Everything that decides a number the user sees lives here: validation, volume, Epley, records, stats and summaries.
+- **`tetsu-api`** turns HTTP into calls to core and the `Store`. Handlers stay short: extract the user, validate via core, load, compute via core, store, respond. Only `dynamo.rs` knows DynamoDB exists, and its marshalling is pure functions so it can be tested without AWS.
+- **`web/js/core/`** may use only the ECMAScript standard library. It's typechecked without the DOM lib. It may not use `Date.now()`, argument-less `new Date()`, `Math.random` or `crypto`. Actions take state in and return new state, without mutation.
+- **`web/js/io/`** is the only browser code that touches `fetch`, `localStorage`, `sessionStorage`, `navigator.onLine` or Cognito endpoints.
+- **`web/js/ui/`** renders state and wires events to core actions plus io. A rule that appears in ui instead of core is a bug.
+
+This boundary is why the whole suite runs with no AWS account, no network and (outside e2e) no browser. It's also why a smaller model can work on one layer without breaking another.
+
+## Testing
+
+Run `make check`. The suite needs no credentials and no network. That is a property to defend, not a coincidence.
+
+- **Rust core unit tests:** every records, Epley and validation rule, plus a `proptest` invariant (incremental `apply` equals `rebuild`).
+- **Rust API tests:** handlers through `tower::ServiceExt::oneshot` on `MemoryStore`, covering every status code, user isolation, idempotent PUT, pagination and dev-auth rejection in API Gateway mode.
+- **Rust adapter tests:** DynamoDB item marshalling round trips and conditional-write request building, as pure functions. The pre-sign-up allowlist decision is a pure function too.
+- **JS unit tests (`node --test`):** workout actions, pre-fill, finish filtering, search ranking and speed, muscle load, formatting, backoff, PKCE (RFC 7636 vector), summary view model and `funEquivalent`.
+- **Guard tests:** core boundary grep, size budgets, catalog invariants, infra cost guard (forbidden resource types), and that the service-worker precache list is complete.
+- **E2E (Playwright, 380×800 and 1280×800):** run against `tetsu-local`. Covers the full workout flow, reload restore, flaky-save retry, offline finish, muscle map highlights, summary, history and sign-in. Cognito is stubbed with `page.route`. Screenshots go to `test-results/`.
+- **Infra:** `tofu fmt -check`, `tofu validate`, and `tofu test` with `mock_provider "aws"` asserting free-tier and security properties.
+
+## Errors
+
+- **Rust:** `thiserror` enums at module boundaries: `ValidationError` in core, `StoreError` in the store, and `ApiError` in the API, which maps to status codes. Every `ApiError` renders as `{"error": "<message>"}`, written for the person holding the phone. Internal details (AWS error codes, stack traces) go to the logs, never to the response. No `unwrap`, `expect` or `panic!` outside tests.
+- **Browser:** io functions return `{ok: true, value} | {ok: false, error: {kind, message}}` rather than throwing across the io/ui boundary. `kind` is one of `offline`, `auth`, `invalid`, `server`. UI messages say what happened and what will happen next ("You're offline. Your workout is safe on this phone and will sync automatically.").

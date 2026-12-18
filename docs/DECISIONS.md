@@ -1,0 +1,91 @@
+# Decisions
+
+Short records of choices that would otherwise get re-litigated. Each says what was decided and why, in a few lines. The PR that landed it has the detail. Append as they are made, and amend rather than delete when one is reversed. Code comments cite these by number, so numbers are never reused or renumbered.
+
+Decisions marked *setup default* were made while bootstrapping, without asking. The maintainer may overrule any of them in review of the setup PR. Unmarked ones were made by the maintainer during the setup Q&A (2026-12-18).
+
+---
+
+### 1. Rust Lambda backend, plain-HTML PWA frontend, OpenTofu on AWS
+
+The backend is one Rust Lambda (axum routed through `lambda_http`) behind API Gateway HTTP API, with DynamoDB and Cognito, all in us-east-1. The frontend is hand-written HTML, CSS and ES modules on S3 + CloudFront. Infrastructure is OpenTofu. Rust gives cold starts in the tens of milliseconds and tiny memory use, which fits the free tier. No frontend framework keeps the app small, fast and legible (CLAUDE.md priorities 3 and 5). AWS SAM was considered and rejected in favour of OpenTofu, at the maintainer's choice.
+
+### 2. One reviewable pull request per night
+
+Work lands as one PR per night, from a scheduled routine running `/nightly`, sized as one complete change rather than to a line count. This keeps `master` releasable and a human on every change. The procedure lives in `.claude/commands/nightly.md`, so it can be improved by ordinary PRs. See `CLAUDE.md`. Roadmap tasks are written in enough detail (files, signatures, tests) for a smaller model to execute. The routine runs Sonnet at 1:07 AM America/Chicago, using the `iron` cloud environment (which allows `registry.opentofu.org` for `tofu init`).
+
+### 3. CI is gated until M0
+
+`.github/workflows/ci.yml` skips its checks until `Cargo.toml` exists, so the setup PR is green without pretending to test anything. M0 removes the gate as part of its acceptance criteria.
+
+### 4. Pure logic, I/O at the edge
+
+`tetsu-core` (Rust) and `web/js/core/` (JS) contain all rules and no I/O: no network, storage, DOM, clock or randomness. Adapters (`tetsu-api`'s store and auth, `web/js/io/`) and rendering (`web/js/ui/`) stay thin. This makes records, pre-fill, search and stats testable with plain unit tests, with no AWS and no browser. It is enforced by `tsconfig.core.json` (no DOM lib), a grep test over core, and `make boundary` on the Rust dependency tree.
+
+### 5. Google is the only sign-in, gated by an email allowlist
+
+Cognito user pool (Essentials tier, free to 10,000 MAU) with Google federation through managed login. Sign in with Apple was skipped (it needs a paid developer account), as was email and password. A pre-sign-up Lambda rejects any email not in `ALLOWED_EMAILS`, which comes from a GitHub secret and is never committed. That stops strangers from creating accounts on a public URL.
+
+### 6. API Gateway HTTP API with its JWT authorizer, served under CloudFront `/api/*`
+
+The authorizer validates Cognito access tokens before our code runs, so the Lambda only reads `sub`. Function URLs were rejected because we'd have to write and maintain JWT validation ourselves. Routing `/api/*` through the same CloudFront distribution makes the API same-origin, so there's no CORS to configure (*setup default* for the routing). HTTP API costs about $1 per million requests once outside the 12-month free tier, which is effectively $0 here.
+
+### 7. Local-first in-progress workouts, idempotent saves
+
+The active workout lives in `localStorage` and is written on every change. Finished workouts sit in a pending queue until a `PUT /api/workouts/{id}` with a client-generated UUIDv7 succeeds. History and stats need a network connection. A fully offline-first IndexedDB mirror with sync was rejected as too much machinery for 2–3 users.
+
+### 8. Always-free posture
+
+The account is older than 12 months, so only always-free allowances count:
+
+- **DynamoDB:** provisioned 5 RCU and 5 WCU, inside the always-free 25/25. No autoscaling, no GSIs, PITR off. On-demand mode isn't covered by always-free. (*setup default* for provisioned capacity)
+- **Lambda:** arm64.
+- **CloudWatch logs:** 14-day retention.
+- **CloudFront:** `PriceClass_100`.
+- **Cognito:** Essentials.
+- **Not free, but pennies:** the S3 storage used (a few MB) and API Gateway requests.
+
+Anything billed by the hour is banned unless a decision is recorded first, and a test guards it.
+
+### 9. Pounds only, stored as numbers rounded to 0.1
+
+The Titan steps in 1 lb increments, and dumbbells need half-pounds. Weights are `weight_lb` everywhere. A kg display toggle is a later idea, and storage stays in lb.
+
+### 10. Exercise catalog from hasaneyldrm/exercises-dataset, text only
+
+The source is MIT for data. Its images and videos are © Gym visual and excluded. We keep cable, bodyweight, dumbbell, barbell, band and kettlebell equipment, which is about 1,080 exercises, rather than a hand-curated short list (maintainer's choice). So the picker needs search, equipment chips and a Recent section. The muscle vocabulary is normalised to 17 regions by a fixed table in PLAN, and an unknown term fails the build. Dataset ids are kept as our exercise ids. The generated JSON is committed, so nothing needs the network at runtime or in tests. The exclusion of `rope`, `leverage machine`, `smith machine` and the rest of the equipment list is a *setup default*.
+
+### 11. Muscle map from react-body-highlighter's MIT polygon data
+
+The polygons are vendored as a plain JS data module, with attribution, and rendered as inline SVG. Only the coordinates are taken, not React. Hand-drawing a body was rejected as hard to do well, and a stylised diagram is enough.
+
+### 12. Changing a set's weight carries forward to later unchecked sets *(setup default)*
+
+When you raise row 2 from 100 to 105, a later unchecked row that also said 100 becomes 105. Checked rows and rows with different weights are untouched. This saves a tap per set when adjusting mid-exercise. It's easy to remove if it surprises.
+
+### 13. Everything is served with `Cache-Control: no-cache`; the service worker does the caching *(setup default)*
+
+With no build step, filenames aren't content-hashed. Rather than invent a hashing pipeline, S3 objects revalidate by ETag on every request (cheap, mostly 304s), and the service worker provides speed and offline. Its cache name is versioned by git SHA.
+
+### 14. Records rules *(setup default for the details)*
+
+The maintainer chose the four records: heaviest, Epley e1RM, per-exercise session volume, and workout volume. The details below are setup defaults in PLAN § Records:
+
+- Epley is computed only for 1–12 reps.
+- Ties are not records.
+- The first time an exercise is done is a "first", not a record.
+- Bodyweight (0 lb) sets track most reps instead.
+- Records compare against earlier workouts only.
+- Summaries are snapshots taken at save time.
+
+### 15. In MVP: notes, history with edit and delete, and "repeat a past workout"; not in MVP: modes, RPE, warm-ups, rest timer, templates
+
+The maintainer chose this split. "Repeat a past workout" covers most of what templates would and costs almost nothing. The deferred items are in the roadmap's Ideas.
+
+### 16. Deploy from GitHub Actions via OIDC on merge to `master`
+
+No long-lived AWS keys. The deploy role is created once by the maintainer in `infra/bootstrap`, and it trusts only `repo:nmcginn/iron:ref:refs/heads/master`. Terraform state lives in S3 with OpenTofu's native lockfile, so there's no lock table. The custom domain is at an external registrar, so ACM validation and the final CNAME are manual steps in `docs/DEPLOY.md`.
+
+### 17. Dev-only npm tooling at the repo root *(setup default)*
+
+Biome (format and lint), TypeScript (`--checkJs`, no emit) and Playwright are devDependencies in a private root `package.json`. JS unit tests use Node's built-in `node --test`, so there's no test-framework dependency. None of this is served.
