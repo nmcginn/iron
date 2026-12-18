@@ -2,7 +2,7 @@
 
 ## Shape
 
-*As of M1, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
+*As of M2, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
 
 ```
 Cargo.toml                    workspace (edition 2024, lints, size-optimised release profile)
@@ -30,19 +30,20 @@ web/                          served as-is; no build step
   config.js                   runtime config (dev default; overwritten at deploy)
   manifest.webmanifest, sw.js, icons/   (M14)
   css/app.css                 :root design tokens + all styles
-  data/exercises.json         generated catalog (M2)
-  data/instructions.json      generated, lazily loaded (M2)
+  data/exercises.json         generated catalog, committed (M2)
+  data/instructions.json      generated English steps, lazily loaded (M2)
   js/main.js                  boot + router (M0: sets body[data-ready])
-  js/core/                    pure: workout, search, muscles, regions, format, backoff, uuid7, pkce, fun, summary-view, version
+  js/core/                    pure: workout, search, muscles, regions (M2), format, backoff, uuid7, pkce, fun, summary-view, version
   js/io/                      api.js (fetch + auth header), store.js (localStorage), sync.js (pending queue), auth.js (Cognito)
   js/ui/                      dom.js, home, workout, picker, bodymap, body-data, summary, history, login
 tests/
   js/                         node --test: core units, boundary, budget, catalog, infra-guard
   e2e/                        Playwright specs against tetsu-local
-tools/                        build-catalog.mjs + catalog-lib.mjs, render-icons.mjs, write-config.mjs
+tools/                        build-catalog.mjs + catalog-lib.mjs (M2; `make catalog`), render-icons.mjs, write-config.mjs
 infra/
   bootstrap/                  state bucket + GitHub OIDC deploy role (applied once by hand)
   app/                        DynamoDB, Lambdas, HTTP API, Cognito, S3/CloudFront/ACM; tests/*.tftest.hcl
+THIRD_PARTY_NOTICES.md        dataset MIT notice (text data only; never its images/videos)
 docs/                         PLAN, ROADMAP, DECISIONS, ARCHITECTURE, DEPLOY (M12)
 ```
 
