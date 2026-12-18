@@ -117,3 +117,12 @@ Rust 1.100.1 and Node 24.24.0 (the current stable and the Active LTS; the roadma
 - The committed catalog is 189 KiB of the 200 KiB budget. Adding fields to `exercises.json` means trimming something else first.
 - `instructions.json` is English only (`instruction_steps.en`, else the plain `instructions.en`) and about 495 KiB. It is lazily loaded and outside the 200 KB catalog budget.
 - Output is one exercise per line, sorted by id, so regenerating is byte-identical and a dataset update diffs readably.
+
+### 23. Store writes are one atomic `commit`, and the fast path is decided from the stats
+
+- PLAN § Storage says "write the workout, then write the stats". Two writes can be split by a crash or a lost conflict. If the workout lands but the stats don't, the client's retry sees an identical workout, writes nothing, and the stats stay wrong for good. So `Store::commit(user, change, stats, expected_version)` applies the workout (put or delete) and the stats together, or neither. `DynamoStore` (M8) does this with one `TransactWriteItems`: still one conditional write per request. PLAN's observable contract is unchanged.
+- `Store::load(user, id)` returns stats, version and the existing workout in one call, so the deployed store can keep to one read per request.
+- The create fast path needs "is this newer than every saved workout?" without reading workouts. `Stats::latest_sort_key()` answers it from the stats: the maximum `(last_done_at, last_workout_id)` over exercises. That is also correct after a back-dated save, where "the last item by id" would not be.
+- Listing is newest by **id** (UUIDv7, so creation order), as PLAN's `sk` ordering implies. A back-dated workout appears by when it was logged, not by when it happened.
+- Conflicts retry 3 times by re-reading everything, then 409. The `tetsu-lambda` binary refuses to start until M8 gives it a real store, rather than run on `MemoryStore` and lose data.
+- `async-trait` is a dependency of `tetsu-api` only, so `Store` can be `Arc<dyn Store>` and the binaries pick the implementation at startup.

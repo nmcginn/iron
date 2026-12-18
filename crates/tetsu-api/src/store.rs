@@ -1,0 +1,77 @@
+//! The storage seam. Handlers talk to this trait; `MemoryStore` backs tests and
+//! `make run`, and `DynamoStore` (M8) backs the deployed Lambda.
+
+use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
+use tetsu_core::{Stats, Summary, Workout};
+use uuid::Uuid;
+
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    /// The stats `version` moved since it was read: someone else saved in between.
+    #[error("stats version changed")]
+    Conflict,
+    /// Anything else. The text goes to the logs only.
+    #[error("{0}")]
+    Backend(String),
+}
+
+/// A workout together with the summary snapshot taken when it was saved (PLAN § Records).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StoredWorkout {
+    pub workout: Workout,
+    pub summary: Summary,
+}
+
+/// What a save or delete needs to read first, in one round trip so the deployed store can
+/// keep to one query per request (priority 3).
+#[derive(Debug, Clone)]
+pub struct Loaded {
+    pub stats: Stats,
+    /// 0 for a user who has never saved anything.
+    pub version: u64,
+    pub existing: Option<StoredWorkout>,
+}
+
+/// The one write a request makes. It carries the stats too, so the workout and the stats
+/// land together or not at all. A crash can never leave a counted-but-missing workout, or
+/// a stored workout that the stats never saw, so an idempotent retry always repairs.
+#[derive(Debug, Clone, Copy)]
+pub enum Change<'a> {
+    Put(&'a StoredWorkout),
+    Delete(Uuid),
+}
+
+#[async_trait]
+pub trait Store: Send + Sync {
+    /// Stats, their version and the workout with this id (if any).
+    async fn load(&self, user: &str, id: Uuid) -> Result<Loaded, StoreError>;
+
+    /// `(Stats::default(), 0)` for a new user.
+    async fn get_stats(&self, user: &str) -> Result<(Stats, u64), StoreError>;
+
+    async fn get_workout(&self, user: &str, id: Uuid) -> Result<Option<StoredWorkout>, StoreError>;
+
+    /// Up to `limit` workouts, newest id first (UUIDv7 ids sort by creation), starting
+    /// strictly after `after` when given.
+    async fn list_workouts(
+        &self,
+        user: &str,
+        limit: usize,
+        after: Option<Uuid>,
+    ) -> Result<Vec<StoredWorkout>, StoreError>;
+
+    /// Every workout the user has, for the rebuild path.
+    async fn all_workouts(&self, user: &str) -> Result<Vec<Workout>, StoreError>;
+
+    /// Applies `change` and stores `stats` as version `expected_version + 1`, but only if
+    /// the stored version is still `expected_version`; otherwise [`StoreError::Conflict`]
+    /// and nothing changes. Deleting a missing workout still stores the stats.
+    async fn commit(
+        &self,
+        user: &str,
+        change: Change<'_>,
+        stats: &Stats,
+        expected_version: u64,
+    ) -> Result<(), StoreError>;
+}

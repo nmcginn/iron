@@ -3,7 +3,9 @@
 use std::net::SocketAddr;
 
 use anyhow::{Context, bail};
-use tetsu_api::{AppState, router};
+use std::sync::Arc;
+
+use tetsu_api::{AppState, AuthMode, MemoryStore, router};
 use tower_http::services::ServeDir;
 
 fn port_from_args() -> anyhow::Result<u16> {
@@ -29,7 +31,10 @@ fn port_from_args() -> anyhow::Result<u16> {
 async fn main() -> anyhow::Result<()> {
     let port = port_from_args()?;
     // `web/` is exactly what gets served in production, so no build step sits in between.
-    let app = router(AppState::from_env()).fallback_service(ServeDir::new("web"));
+    // In-memory and dev-auth: data lives until this process exits, and any
+    // `Authorization: Bearer dev:<name>` is that user. Never used in a deploy.
+    let state = AppState::from_env(AuthMode::Dev, Arc::new(MemoryStore::new()));
+    let app = router(state).fallback_service(ServeDir::new("web"));
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let listener = tokio::net::TcpListener::bind(addr).await.with_context(|| {
         format!("couldn't listen on {addr}; is another server using that port?")

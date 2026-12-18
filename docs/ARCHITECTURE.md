@@ -2,7 +2,7 @@
 
 ## Shape
 
-*As of M2, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
+*As of M3, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
 
 ```
 Cargo.toml                    workspace (edition 2024, lints, size-optimised release profile)
@@ -13,16 +13,18 @@ crates/
     src/model.rs              Workout, ExerciseEntry, SetEntry, ExerciseId, RecordKind, RecordValue, lb JSON writer
     src/validate.rs           validate(): PLAN § API limits, rounds weights, normalises to UTC
     src/metrics.rs            volume, exercise_volume, epley; integer-tenths helpers (D19)
-    src/stats.rs              Stats, ExerciseStats; apply, rebuild, rebuild_before (D21)
+    src/stats.rs              Stats, ExerciseStats; apply, rebuild, rebuild_before (D21), latest_sort_key (D23)
     src/summary.rs            summarize(): Summary, RecordHit, PerExercise
   tetsu-api/
-    src/lib.rs                router(AppState); M0: AppState { version } and GET /api/health; store and auth arrive in M3
-    src/routes.rs             handlers per PLAN § API
-    src/auth.rs               UserId extractor: Dev bearer (local only) | API Gateway JWT claims
-    src/store.rs              Store trait + StoreError
-    src/memory.rs             MemoryStore (tests, make run)
+    src/lib.rs                router(AppState { version, auth, store }); GET /api/health
+    src/routes.rs             stats and workout handlers per PLAN § API; the fast path vs rebuild save (D23)
+    src/error.rs              ApiError: status + `{"error": …}` body for every failure
+    src/auth.rs               AuthMode and the UserId extractor: Dev bearer (local only) | API Gateway JWT claims
+    src/store.rs              Store trait (load, get_*, list, all_workouts, atomic commit), StoreError
+    src/memory.rs             MemoryStore (tests, make run), with a commit counter and forced conflicts
+    tests/api.rs              every route and status code through the real router (oneshot)
     src/dynamo.rs             DynamoStore, the only AWS SDK user; pure item marshalling fns (M8)
-    src/bin/lambda.rs         lambda_http shell, AuthMode::ApiGateway, DynamoStore
+    src/bin/lambda.rs         lambda_http shell, AuthMode::ApiGateway, DynamoStore (M3: refuses to start until M8)
     src/bin/local.rs          serves web/ + /api on :8080, AuthMode::Dev, MemoryStore
   tetsu-presignup/            Cognito pre-sign-up allowlist Lambda (M8)
 web/                          served as-is; no build step
