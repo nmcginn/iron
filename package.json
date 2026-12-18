@@ -4,12 +4,12 @@
   "type": "module",
   "description": "Dev-only tooling. Nothing here is served; web/ has no npm runtime dependencies.",
   "engines": {
-    "node": ">=22.23.5"
+    "node": ">=24.24.0"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
     "@playwright/test": "1.66.1",
-    "@types/node": "22.20.8",
+    "@types/node": "24.19.5",
     "typescript": "7.1.2"
   }
 }
