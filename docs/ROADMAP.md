@@ -14,9 +14,9 @@ If a task is larger than one PR, land the smallest **complete** slice: one the m
 
 Update this at the end of every session.
 
-- Current: M0 to M3 are done. `tetsu-api` serves every PLAN § API route for stats and workouts over `MemoryStore` (`make run`); the browser doesn't call it yet.
-- Next up: M4 (client workout state), then M5 (workout UI).
-- Open PRs waiting on review: the M3 PR (a Dependabot bump is also open).
+- Current: M0 to M4 are done. `tetsu-api` serves every PLAN § API route for stats and workouts over `MemoryStore` (`make run`); the browser has all its pure workout logic and the `localStorage` adapter (`web/js/core/`, `io/store.js`) but no screens and doesn't call the API yet.
+- Next up: M5 (workout UI vertical slice).
+- Open PRs waiting on review: the M4 PR.
 - Maintainer to-dos. None of these block the loop until M12's first real deploy; `docs/DEPLOY.md` (written in M12) gives the exact steps:
   - Pick the app's domain name.
   - Create a Google OAuth client.
@@ -33,47 +33,6 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 ---
 
 ## Open
-
-### M4: Client workout state and local persistence (pure JS)
-
-- [ ] **The whole in-progress-workout lifecycle exists as pure, tested functions, with a thin `localStorage` adapter.**
-  *Needs:* M0. (It needs M2 only for real catalog data; tests use fixtures.)
-
-  **Files:**
-  - `web/js/core/workout.js`:
-    - `newWorkout({id, now})`
-    - `addExercise(w, exerciseId, stats)` (pre-fill rule)
-    - `setWeight(w, exIdx, setIdx, weight)` (propagation rule D12, clamping and rounding)
-    - `setReps`
-    - `toggleDone`
-    - `addSet`, `removeSet`
-    - `removeExercise`, `moveExercise(w, exIdx, delta)`
-    - `setNotes`
-    - `finish(w, now) -> {ok: true, workout} | {ok: false, reason: "empty"}`
-    - `repeatFrom(pastWorkout, {id, now}, stats)`
-
-    Every function returns a new object and never mutates its input.
-  - `web/js/core/uuid7.js`: `uuidv7(nowMs, randomBytes16)`.
-  - `web/js/core/search.js`: `searchExercises(catalog, query, {equipment, stats}) -> {recent, results}` per PLAN § Exercise catalog ranking.
-  - `web/js/core/format.js`: `formatWeight`, `formatVolume`, `formatDuration`.
-  - `web/js/core/backoff.js`: `nextDelayMs(attempt)` (2, 4, 8, 16, 32, then 60 s, capped).
-  - `web/js/io/store.js`: the `localStorage` adapter with the PLAN § local-first keys. `loadActive`, `saveActive`, `clearActive`, `loadPending`, `enqueuePending`, `markPending(id, patch)`, `removePending`, `loadStats`, `saveStats`. Corrupt JSON returns the empty value and logs a warning, never throws.
-
-  *Acceptance:* `node --test` covers:
-  - pre-fill copies all last sets unchecked
-  - pre-fill with no history gives one row at 0 × 10
-  - re-adding an existing exercise is a no-op
-  - weight propagation changes later unchecked rows that had the same old weight, and not checked rows or rows with a different weight
-  - cable step 1 and other step 5 is exposed via `weightStep(equipment)`
-  - `finish` drops unchecked and 0-rep sets and empty exercises, returns `empty` when nothing is left, and sets `ended_at`
-  - `repeatFrom` keeps the order and uses the latest stats, not the old sets
-  - `uuidv7` output is version-7 formatted and sorts by time
-  - search ranking, all four rules, including the equipment filter and an empty query returning recent sorted by `last_done_at`
-  - search over a synthetic 1,100-item catalog averages under 16 ms per query over 100 runs
-  - `formatWeight(102.5)` is `"102.5 lb"`, `formatWeight(100)` is `"100 lb"`, `formatVolume(12340)` is `"12,340 lb"`
-  - `store.js` tests run against an in-memory `Storage` stub, including corrupt JSON
-
-  The boundary test passes. `make check` passes.
 
 ### M5: Workout UI vertical slice
 
@@ -379,6 +338,7 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 - **M1: Workout domain and records.** `tetsu-core` validates workouts and computes volume, Epley, stats, summaries and `Stats::rebuild_before`, with sentence-named tests and a proptest (D19, D20, D21).
 - **M2: Exercise catalog.** `tools/build-catalog.mjs` + `catalog-lib.mjs` generate the committed `web/data/` (1,046 exercises, 189 KiB), `core/regions.js` holds the 17 regions, `make catalog`, and `THIRD_PARTY_NOTICES.md` (D22).
 - **M3: HTTP API over an in-memory store.** `/api/stats` and `/api/workouts` routes with dev and API Gateway auth, `MemoryStore` and an atomic `Store::commit`; `make run` now has a working backend (D23).
+- **M4: Client workout state.** Pure `core/` workout actions, `uuid7`, `search`, `format`, `backoff`, plus the `io/store.js` localStorage adapter with corrupt-data and full-storage handling (D24).
 
 ---
 

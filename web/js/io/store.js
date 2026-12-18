@@ -1,0 +1,229 @@
+// The localStorage adapter (PLAN § local-first). This is the only place the in-progress
+// workout and the pending-save queue touch storage, and it is where "never lose a set" is
+// enforced:
+//  - Reads never throw. Unreadable data gives the empty value and a console warning.
+//  - Unreadable active/pending data is copied to a `-corrupt` key before anything can
+//    overwrite it, so a person (or the maintainer) can still recover the sets by hand.
+//  - Writes report failure instead of swallowing it (a full or blocked storage), so the UI
+//    can tell the person their workout is NOT safe on this phone.
+//
+// Keys are `tetsu.<name>.v<N>`. A change to a stored shape means a new version and a
+// migration function in core.
+
+import { isActiveWorkout } from "../core/workout.js";
+
+export const KEYS = {
+  active: "tetsu.active.v1",
+  pending: "tetsu.pending.v1",
+  stats: "tetsu.stats.v1",
+  activeCorrupt: "tetsu.active-corrupt.v1",
+  pendingCorrupt: "tetsu.pending-corrupt.v1",
+};
+
+/**
+ * @typedef {import("../core/workout.js").ActiveWorkout} ActiveWorkout
+ * @typedef {import("../core/workout.js").Workout} Workout
+ * @typedef {{status: number, message: string}} PendingFailure
+ * @typedef {{id: string, workout: Workout, failed?: PendingFailure | null}} PendingItem
+ *   A finished workout waiting for a 2xx. `failed` is set on an unrecoverable 4xx (PLAN): the
+ *   item stays queued so its data is never dropped.
+ * @typedef {{ok: true} | {ok: false, error: {kind: "storage", message: string}}} WriteResult
+ */
+
+const WRITE_FAILED = {
+  ok: false,
+  error: {
+    kind: /** @type {const} */ ("storage"),
+    message:
+      "Couldn't save on this phone. Its storage is full or blocked, so don't close this tab. Free some space, then tap a set again.",
+  },
+};
+
+/** @param {unknown} value @returns {value is PendingItem} */
+function isPendingItem(value) {
+  const item = /** @type {Record<string, any> | null} */ (value);
+  return (
+    !!item &&
+    typeof item === "object" &&
+    typeof item.id === "string" &&
+    !!item.workout &&
+    typeof item.workout === "object" &&
+    item.workout.id === item.id &&
+    Array.isArray(item.workout.exercises)
+  );
+}
+
+/**
+ * @param {unknown} value
+ * @returns {boolean} does the parsed JSON look like a GET /api/stats response?
+ */
+function isStats(value) {
+  const stats = /** @type {Record<string, any> | null} */ (value);
+  return (
+    !!stats && typeof stats === "object" && !!stats.exercises && typeof stats.exercises === "object"
+  );
+}
+
+/**
+ * @param {Pick<Storage, "getItem" | "setItem" | "removeItem"> | null | undefined} storage
+ *   `localStorage` in the app, an in-memory stub in tests. Null means unavailable.
+ * @param {{warn: (...args: unknown[]) => void}} [log]
+ */
+export function createStore(storage, log = console) {
+  /**
+   * @param {string} key
+   * @param {(value: unknown) => boolean} isValid
+   * @param {string | null} quarantineKey where to copy unreadable data, or null to drop it
+   * @returns {unknown} the parsed value, or undefined when absent or unreadable
+   */
+  function read(key, isValid, quarantineKey) {
+    let raw;
+    try {
+      raw = storage?.getItem(key) ?? null;
+    } catch (err) {
+      log.warn(`Tetsu: couldn't read ${key} from storage.`, err);
+      return undefined;
+    }
+    if (raw === null) return undefined;
+    try {
+      const parsed = JSON.parse(raw);
+      if (isValid(parsed)) return parsed;
+    } catch {
+      // Fall through: unparseable is handled the same as the wrong shape.
+    }
+    log.warn(`Tetsu: ${key} is unreadable and was ignored.`);
+    if (quarantineKey) {
+      try {
+        // Keep the first corrupt copy: a later one must not overwrite it.
+        if (storage?.getItem(quarantineKey) === null) storage?.setItem(quarantineKey, raw);
+      } catch (err) {
+        log.warn(`Tetsu: couldn't keep a copy of ${key}.`, err);
+      }
+    }
+    return undefined;
+  }
+
+  /** @param {string} key @param {unknown} value @returns {WriteResult} */
+  function write(key, value) {
+    try {
+      if (!storage) return WRITE_FAILED;
+      storage.setItem(key, JSON.stringify(value));
+      return { ok: true };
+    } catch (err) {
+      log.warn(`Tetsu: couldn't write ${key}.`, err);
+      return WRITE_FAILED;
+    }
+  }
+
+  /** @param {string} key @returns {WriteResult} */
+  function remove(key) {
+    try {
+      if (!storage) return WRITE_FAILED;
+      storage.removeItem(key);
+      return { ok: true };
+    } catch (err) {
+      log.warn(`Tetsu: couldn't clear ${key}.`, err);
+      return WRITE_FAILED;
+    }
+  }
+
+  /** @returns {PendingItem[]} */
+  function loadPending() {
+    const parsed = read(
+      KEYS.pending,
+      (v) => Array.isArray(v) && v.every(isPendingItem),
+      KEYS.pendingCorrupt,
+    );
+    return /** @type {PendingItem[] | undefined} */ (parsed) ?? [];
+  }
+
+  const api = {
+    /** @returns {ActiveWorkout | null} the in-progress workout, or null if there is none */
+    loadActive() {
+      return (
+        /** @type {ActiveWorkout | undefined} */ (
+          read(KEYS.active, isActiveWorkout, KEYS.activeCorrupt)
+        ) ?? null
+      );
+    },
+
+    /** @param {ActiveWorkout} workout @returns {WriteResult} call this before re-rendering */
+    saveActive(workout) {
+      return write(KEYS.active, workout);
+    },
+
+    /** @returns {WriteResult} */
+    clearActive() {
+      return remove(KEYS.active);
+    },
+
+    loadPending,
+
+    /**
+     * Queues a finished workout. Idempotent by id: queuing it again (an edit, or a retry
+     * after a crash) replaces the old entry and clears any `failed` mark.
+     * @param {Workout} workout
+     * @returns {WriteResult}
+     */
+    enqueuePending(workout) {
+      const rest = loadPending().filter((item) => item.id !== workout.id);
+      return write(KEYS.pending, [...rest, { id: workout.id, workout }]);
+    },
+
+    /**
+     * @param {string} id
+     * @param {Partial<Pick<PendingItem, "failed">>} patch
+     * @returns {WriteResult}
+     */
+    markPending(id, patch) {
+      const items = loadPending();
+      if (!items.some((item) => item.id === id)) return { ok: true };
+      return write(
+        KEYS.pending,
+        items.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+      );
+    },
+
+    /** Call only after the server returned 2xx for this workout. @param {string} id @returns {WriteResult} */
+    removePending(id) {
+      return write(
+        KEYS.pending,
+        loadPending().filter((item) => item.id !== id),
+      );
+    },
+
+    /**
+     * Finish: the workout enters the pending queue first and leaves the active slot second,
+     * so a crash between the two leaves it in both places (finishing again is harmless,
+     * since enqueue replaces by id) and never in neither.
+     * @param {Workout} workout
+     * @returns {WriteResult}
+     */
+    finishToPending(workout) {
+      const queued = api.enqueuePending(workout);
+      return queued.ok ? api.clearActive() : queued;
+    },
+
+    /** @returns {import("../core/workout.js").StatsLike | null} the last GET /api/stats response */
+    loadStats() {
+      return /** @type {any} */ (read(KEYS.stats, isStats, null)) ?? null;
+    },
+
+    /** @param {unknown} stats @returns {WriteResult} */
+    saveStats(stats) {
+      return write(KEYS.stats, stats);
+    },
+  };
+  return api;
+}
+
+/** The app's store, on the browser's localStorage (null if the browser blocks access to it). */
+export const store = createStore(
+  (() => {
+    try {
+      return globalThis.localStorage;
+    } catch {
+      return null;
+    }
+  })(),
+);
