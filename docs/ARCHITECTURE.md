@@ -2,7 +2,7 @@
 
 ## Shape
 
-*As of M3, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
+*As of M4, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
 
 ```
 Cargo.toml                    workspace (edition 2024, lints, size-optimised release profile)
@@ -35,8 +35,8 @@ web/                          served as-is; no build step
   data/exercises.json         generated catalog, committed (M2)
   data/instructions.json      generated English steps, lazily loaded (M2)
   js/main.js                  boot + router (M0: sets body[data-ready])
-  js/core/                    pure: workout, search, muscles, regions (M2), format, backoff, uuid7, pkce, fun, summary-view, version
-  js/io/                      api.js (fetch + auth header), store.js (localStorage), sync.js (pending queue), auth.js (Cognito)
+  js/core/                    pure: workout, search, format, backoff, uuid7 (M4); regions (M2), version; muscles, pkce, fun, summary-view (later)
+  js/io/                      store.js (localStorage adapter, M4); api.js (fetch + auth header), sync.js (pending queue), auth.js (Cognito) (later)
   js/ui/                      dom.js, home, workout, picker, bodymap, body-data, summary, history, login
 tests/
   js/                         node --test: core units, boundary, budget, catalog, infra-guard
@@ -76,4 +76,4 @@ Run `make check`. The suite needs no credentials and no network. That is a prope
 ## Errors
 
 - **Rust:** `thiserror` enums at module boundaries: `ValidationError` in core, `StoreError` in the store, and `ApiError` in the API, which maps to status codes. Every `ApiError` renders as `{"error": "<message>"}`, written for the person holding the phone. Internal details (AWS error codes, stack traces) go to the logs, never to the response. No `unwrap`, `expect` or `panic!` outside tests.
-- **Browser:** io functions return `{ok: true, value} | {ok: false, error: {kind, message}}` rather than throwing across the io/ui boundary. `kind` is one of `offline`, `auth`, `invalid`, `server`. UI messages say what happened and what will happen next ("You're offline. Your workout is safe on this phone and will sync automatically.").
+- **Browser:** io functions return `{ok: true, value} | {ok: false, error: {kind, message}}` rather than throwing across the io/ui boundary. `kind` is one of `offline`, `auth`, `invalid`, `server`, or `storage` (the phone's own storage is full or blocked). UI messages say what happened and what will happen next ("You're offline. Your workout is safe on this phone and will sync automatically.").

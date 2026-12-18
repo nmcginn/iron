@@ -126,3 +126,12 @@ Rust 1.100.1 and Node 24.24.0 (the current stable and the Active LTS; the roadma
 - Listing is newest by **id** (UUIDv7, so creation order), as PLAN's `sk` ordering implies. A back-dated workout appears by when it was logged, not by when it happened.
 - Conflicts retry 3 times by re-reading everything, then 409. The `tetsu-lambda` binary refuses to start until M8 gives it a real store, rather than run on `MemoryStore` and lose data.
 - `async-trait` is a dependency of `tetsu-api` only, so `Store` can be `Arc<dyn Store>` and the binaries pick the implementation at startup.
+
+### 24. Client workout state details the roadmap left open
+
+- An in-progress set is `{weight_lb, reps, done}` and keeps wire names (snake_case) throughout, so the object in `localStorage` is the object that gets PUT. `finish` strips `done`. Time enters core as Unix milliseconds (`now`) and is written as RFC 3339 UTC at whole seconds.
+- `finish` clamps `ended_at` to between `started_at` and `started_at + 12 h`. A workout left open overnight would otherwise be rejected by the server (`TooLong`) and sit as a failed save for a trivial reason.
+- Caps from PLAN § API (30 exercises, 30 sets, 2,000 notes characters counted as code points) stop at the action, so the UI can't build a workout the server will refuse. Out-of-range indexes and non-numeric input return the same object, so a half-typed field never wipes a row.
+- Search: every typed word must be a substring; the rank is "name starts with the first word", else "any typed word starts a word", else any match. The equipment chip narrows **Recent** too (PLAN is silent; showing a barbell row under the Cable chip looked wrong). The full catalog is returned for an empty query, so the UI chooses how many rows to draw.
+- `io/store.js`: a pending item is `{id, workout, failed?: {status, message}}`; `enqueuePending` replaces by id. Unreadable active or pending JSON is copied to `tetsu.active-corrupt.v1` / `tetsu.pending-corrupt.v1` (first copy wins) before anything can overwrite it, because losing sets to a truncated write is the one thing this app must not do. Writes return `{ok:false, error:{kind:"storage"}}` instead of throwing, so the UI can say the workout is not safe. `finishToPending` enqueues before it clears the active slot: a crash in between leaves the workout in both places, never neither.
+

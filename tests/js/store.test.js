@@ -1,0 +1,258 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { addExercise, newWorkout, toggleDone } from "../../web/js/core/workout.js";
+import { createStore, KEYS } from "../../web/js/io/store.js";
+
+/** An in-memory Storage that can be told to fail, like a full or blocked browser storage. */
+function fakeStorage(/** @type {Record<string, string>} */ initial = {}) {
+  const data = new Map(Object.entries(initial));
+  return {
+    data,
+    failWrites: false,
+    getItem(/** @type {string} */ k) {
+      return data.has(k) ? (data.get(k) ?? null) : null;
+    },
+    setItem(/** @type {string} */ k, /** @type {string} */ v) {
+      if (this.failWrites) throw new DOMException("full", "QuotaExceededError");
+      data.set(k, String(v));
+    },
+    removeItem(/** @type {string} */ k) {
+      data.delete(k);
+    },
+  };
+}
+
+/** @returns {{warn: (...a: unknown[]) => void, warnings: unknown[][]}} */
+function quietLog() {
+  /** @type {unknown[][]} */
+  const warnings = [];
+  return { warn: (...a) => void warnings.push(a), warnings };
+}
+
+const NOW = Date.UTC(2026, 11, 18, 17, 0, 0);
+const active = toggleDone(addExercise(newWorkout({ id: "w1", now: NOW }), "0007", null), 0, 0);
+const finished = (/** @type {string} */ id) => ({
+  id,
+  started_at: "2026-12-18T17:00:00Z",
+  ended_at: "2026-12-18T18:00:00Z",
+  notes: "",
+  exercises: [{ exercise_id: "0007", sets: [{ weight_lb: 25, reps: 10 }] }],
+});
+
+test("the in-progress workout round-trips through storage exactly, check state included", () => {
+  const store = createStore(fakeStorage(), quietLog());
+  assert.deepEqual(store.saveActive(active), { ok: true });
+  assert.deepEqual(store.loadActive(), active);
+  assert.equal(store.loadActive()?.exercises[0]?.sets[0]?.done, true);
+});
+
+test("keys are versioned the way CLAUDE.md says", () => {
+  const storage = fakeStorage();
+  const store = createStore(storage, quietLog());
+  store.saveActive(active);
+  store.enqueuePending(finished("p1"));
+  store.saveStats({ exercises: {} });
+  assert.deepEqual([...storage.data.keys()].sort(), [
+    "tetsu.active.v1",
+    "tetsu.pending.v1",
+    "tetsu.stats.v1",
+  ]);
+});
+
+test("with nothing stored, there is no active workout, no queue and no stats", () => {
+  const store = createStore(fakeStorage(), quietLog());
+  assert.equal(store.loadActive(), null);
+  assert.deepEqual(store.loadPending(), []);
+  assert.equal(store.loadStats(), null);
+});
+
+test("clearing the active workout removes it", () => {
+  const store = createStore(fakeStorage(), quietLog());
+  store.saveActive(active);
+  assert.deepEqual(store.clearActive(), { ok: true });
+  assert.equal(store.loadActive(), null);
+});
+
+test("corrupt JSON gives the empty value, warns, and never throws", () => {
+  const log = quietLog();
+  const store = createStore(
+    fakeStorage({ [KEYS.active]: "{not json", [KEYS.pending]: "[[[", [KEYS.stats]: "oops" }),
+    log,
+  );
+  assert.equal(store.loadActive(), null);
+  assert.deepEqual(store.loadPending(), []);
+  assert.equal(store.loadStats(), null);
+  assert.equal(log.warnings.length, 3);
+});
+
+test("valid JSON of the wrong shape is treated as corrupt", () => {
+  const store = createStore(
+    fakeStorage({
+      [KEYS.active]: JSON.stringify({ id: "w1", exercises: 5 }),
+      [KEYS.pending]: JSON.stringify({ not: "an array" }),
+      [KEYS.stats]: JSON.stringify([1, 2]),
+    }),
+    quietLog(),
+  );
+  assert.equal(store.loadActive(), null);
+  assert.deepEqual(store.loadPending(), []);
+  assert.equal(store.loadStats(), null);
+});
+
+test("a corrupt active workout is copied aside before the next save overwrites it", () => {
+  const storage = fakeStorage({ [KEYS.active]: '{"id":"w1","exercises":[{"truncated' });
+  const store = createStore(storage, quietLog());
+  assert.equal(store.loadActive(), null);
+  store.saveActive(active);
+  assert.equal(storage.getItem("tetsu.active-corrupt.v1"), '{"id":"w1","exercises":[{"truncated');
+  assert.deepEqual(store.loadActive(), active);
+});
+
+test("a second corrupt blob does not overwrite the first copy", () => {
+  const storage = fakeStorage({ [KEYS.pending]: "first" });
+  const store = createStore(storage, quietLog());
+  store.loadPending();
+  storage.setItem(KEYS.pending, "second");
+  store.loadPending();
+  assert.equal(storage.getItem(KEYS.pendingCorrupt), "first");
+});
+
+test("one bad pending entry sets the whole queue aside rather than silently losing a good one", () => {
+  const good = { id: "p1", workout: finished("p1") };
+  const storage = fakeStorage({ [KEYS.pending]: JSON.stringify([good, { id: "p2" }]) });
+  const store = createStore(storage, quietLog());
+  assert.deepEqual(store.loadPending(), []);
+  assert.ok(storage.getItem(KEYS.pendingCorrupt)?.includes('"p1"'));
+});
+
+test("enqueue is idempotent by id: a second enqueue replaces the first and clears failed", () => {
+  const store = createStore(fakeStorage(), quietLog());
+  store.enqueuePending(finished("p1"));
+  store.markPending("p1", { failed: { status: 400, message: "bad" } });
+  store.enqueuePending({ ...finished("p1"), notes: "edited" });
+  const queue = store.loadPending();
+  assert.equal(queue.length, 1);
+  assert.equal(queue[0]?.workout.notes, "edited");
+  assert.equal(queue[0]?.failed, undefined);
+});
+
+test("the queue keeps workouts in the order they were finished", () => {
+  const store = createStore(fakeStorage(), quietLog());
+  for (const id of ["p1", "p2", "p3"]) store.enqueuePending(finished(id));
+  assert.deepEqual(
+    store.loadPending().map((p) => p.id),
+    ["p1", "p2", "p3"],
+  );
+});
+
+test("marking a workout failed keeps it queued with its error", () => {
+  const store = createStore(fakeStorage(), quietLog());
+  store.enqueuePending(finished("p1"));
+  store.markPending("p1", { failed: { status: 400, message: "Weight must be 0 to 1000." } });
+  assert.deepEqual(store.loadPending()[0]?.failed, {
+    status: 400,
+    message: "Weight must be 0 to 1000.",
+  });
+  assert.deepEqual(store.loadPending()[0]?.workout, finished("p1"));
+});
+
+test("marking or removing an id that isn't queued is harmless", () => {
+  const store = createStore(fakeStorage(), quietLog());
+  store.enqueuePending(finished("p1"));
+  assert.deepEqual(store.markPending("nope", { failed: null }), { ok: true });
+  assert.deepEqual(store.removePending("nope"), { ok: true });
+  assert.equal(store.loadPending().length, 1);
+});
+
+test("removing a pending workout leaves the others", () => {
+  const store = createStore(fakeStorage(), quietLog());
+  store.enqueuePending(finished("p1"));
+  store.enqueuePending(finished("p2"));
+  store.removePending("p1");
+  assert.deepEqual(
+    store.loadPending().map((p) => p.id),
+    ["p2"],
+  );
+});
+
+test("finishing moves the workout into the queue before clearing the active slot", () => {
+  const storage = fakeStorage();
+  const store = createStore(storage, quietLog());
+  store.saveActive(active);
+  /** @type {string[]} */
+  const order = [];
+  const watch = {
+    ...storage,
+    getItem: storage.getItem.bind(storage),
+    setItem: (/** @type {string} */ k, /** @type {string} */ v) => {
+      order.push(`set ${k}`);
+      storage.setItem(k, v);
+    },
+    removeItem: (/** @type {string} */ k) => {
+      order.push(`remove ${k}`);
+      storage.removeItem(k);
+    },
+  };
+  const result = createStore(watch, quietLog()).finishToPending(finished("w1"));
+  assert.deepEqual(result, { ok: true });
+  assert.deepEqual(order, [`set ${KEYS.pending}`, `remove ${KEYS.active}`]);
+  assert.equal(store.loadActive(), null);
+  assert.equal(store.loadPending()[0]?.id, "w1");
+});
+
+test("if the queue can't be written, finishing keeps the active workout", () => {
+  const storage = fakeStorage();
+  const store = createStore(storage, quietLog());
+  store.saveActive(active);
+  storage.failWrites = true;
+  const result = store.finishToPending(finished("w1"));
+  assert.equal(result.ok, false);
+  assert.deepEqual(store.loadActive(), active);
+});
+
+test("a full storage is reported, with words for a person, instead of being swallowed", () => {
+  const storage = fakeStorage();
+  storage.failWrites = true;
+  const result = createStore(storage, quietLog()).saveActive(active);
+  assert.equal(result.ok, false);
+  assert.ok(!result.ok && /storage is full or blocked/.test(result.error.message));
+  assert.ok(!result.ok && result.error.kind === "storage");
+});
+
+test("a store with no storage at all (blocked by the browser) degrades instead of throwing", () => {
+  const store = createStore(null, quietLog());
+  assert.equal(store.loadActive(), null);
+  assert.deepEqual(store.loadPending(), []);
+  assert.equal(store.saveActive(active).ok, false);
+  assert.equal(store.enqueuePending(finished("p1")).ok, false);
+});
+
+test("a storage whose reads throw degrades the same way", () => {
+  const throwing = {
+    getItem() {
+      throw new Error("SecurityError");
+    },
+    setItem() {},
+    removeItem() {},
+  };
+  const store = createStore(throwing, quietLog());
+  assert.equal(store.loadActive(), null);
+  assert.deepEqual(store.loadPending(), []);
+  assert.equal(store.loadStats(), null);
+});
+
+test("stats round-trip, so pre-fill works offline", () => {
+  const store = createStore(fakeStorage(), quietLog());
+  const stats = {
+    workouts: 1,
+    exercises: { "0007": { last_sets: [{ weight_lb: 25, reps: 12 }] } },
+  };
+  store.saveStats(stats);
+  assert.deepEqual(store.loadStats(), stats);
+});
+
+test("methods work when destructured, as UI code will use them", () => {
+  const { saveActive, loadActive } = createStore(fakeStorage(), quietLog());
+  saveActive(active);
+  assert.deepEqual(loadActive(), active);
+});
