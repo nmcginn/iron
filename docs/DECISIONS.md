@@ -12,7 +12,7 @@ The backend is one Rust Lambda (axum routed through `lambda_http`) behind API Ga
 
 ### 2. One reviewable pull request per night
 
-Work lands as one PR per night, from a scheduled routine running `/nightly`, sized as one complete change rather than to a line count. This keeps `master` releasable and a human on every change. The procedure lives in `.claude/commands/nightly.md`, so it can be improved by ordinary PRs. See `CLAUDE.md`. Roadmap tasks are written in enough detail (files, signatures, tests) for a smaller model to execute.
+Work lands as one PR per night, from a scheduled routine running `/nightly`, sized as one complete change rather than to a line count. This keeps `master` releasable and a human on every change. The procedure lives in `.claude/commands/nightly.md`, so it can be improved by ordinary PRs. See `CLAUDE.md`. Roadmap tasks are written in enough detail (files, signatures, tests) for a smaller model to execute. The routine runs Sonnet at 1:07 AM America/Chicago, using the `iron` cloud environment (which allows `registry.opentofu.org` for `tofu init`).
 
 ### 3. CI is gated until M0
 
