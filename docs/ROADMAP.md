@@ -14,9 +14,9 @@ If a task is larger than one PR, land the smallest **complete** slice: one the m
 
 Update this at the end of every session.
 
-- Current: M0 is done; `make check` is real and CI is on. No domain code yet.
-- Next up: M1.
-- Open PRs waiting on review: the M0 PR.
+- Current: M0 and M1 are done. `tetsu-core` has validation, volume, Epley, stats and summaries; nothing serves them yet.
+- Next up: M2 (catalog), then M3 (API over `MemoryStore`).
+- Open PRs waiting on review: the M1 PR.
 - Maintainer to-dos. None of these block the loop until M12's first real deploy; `docs/DEPLOY.md` (written in M12) gives the exact steps:
   - Pick the app's domain name.
   - Create a Google OAuth client.
@@ -33,44 +33,6 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 ---
 
 ## Open
-
-### M1: Workout domain and records (`tetsu-core`)
-
-- [ ] **`tetsu-core` validates workouts and computes volume, Epley, stats and summaries exactly per PLAN.**
-  *Needs:* M0.
-
-  **Files:** `crates/tetsu-core/src/{lib.rs,model.rs,validate.rs,metrics.rs,stats.rs,summary.rs}`. Deps: `serde` (derive), `thiserror`, `time` (serde, rfc3339), `uuid` (serde). dev-deps: `proptest`, `serde_json`.
-
-  **Types**, serde-compatible with PLAN § API shapes, snake_case:
-  - `Workout`, `ExerciseEntry`, `SetEntry { weight_lb: f64, reps: u32 }`
-  - `Stats`, `ExerciseStats`, `RecordValue { value: f64, workout_id: Uuid }`
-  - `Summary`, `RecordHit { exercise_id, kind: RecordKind, value, previous }`, `PerExercise`
-  - `RecordKind` is `Heaviest | E1rm | Volume | Reps`, serialized lowercase as `"heaviest"`, `"e1rm"`, `"volume"`, `"reps"`.
-  - `ExerciseId` is a validated newtype accepting `^\d{4}$` or `^c_<uuid>$`.
-
-  **Functions:**
-  - `validate(w: Workout) -> Result<Workout, ValidationError>`: normalises weight to 0.1 and enforces every limit in PLAN § API (exercise count, unique ids, set counts, ranges, finite weights, `ended_at` window, notes length). Each `ValidationError` variant has a human message saying which field and why.
-  - `volume(w) -> f64` and `exercise_volume(e) -> f64`.
-  - `epley(weight_lb, reps) -> Option<f64>`.
-  - `Stats::apply(&mut self, w: &Workout)`: incremental, assumes `w` is the newest.
-  - `Stats::rebuild(workouts: &[Workout]) -> Stats`: sorts by `(started_at, id)` and applies.
-  - `summarize(w: &Workout, prior: &Stats) -> Summary`.
-
-  *Acceptance:* Every rule in PLAN § Units and numbers and § Records has a test with a sentence name. The awkward cases each have one:
-  - a tie is not a record
-  - the first time doing an exercise is in `firsts` with no records
-  - `reps = 13` gives no e1rm
-  - `reps = 1` e1rm equals weight
-  - zero-weight sets count only toward `reps` records
-  - a workout with volume 0 is never a volume record
-  - a back-dated workout's summary ignores later workouts
-  - weight 102.25 rounds to 102.3
-  - NaN or infinite weight is rejected
-  - 31 exercises is rejected
-  - a duplicate `exercise_id` is rejected
-  - `ended_at` before `started_at` is rejected
-
-  A `proptest` shows that `apply` over workouts in order equals `rebuild` for arbitrary valid workouts. A JSON round-trip test uses the exact PLAN example shapes. `make check` passes.
 
 ### M2: Exercise catalog
 
@@ -114,6 +76,8 @@ Questions the loop could not answer without guessing at behaviour, architecture 
   *Needs:* M1.
 
   **Files:** `crates/tetsu-api/src/{lib.rs,routes.rs,auth.rs,store.rs,memory.rs,error.rs}`.
+
+  **Core API to use (D21):** `tetsu_core::{validate, summarize, Stats}`; on the slow path (edit, delete, back-dated create) get `prior` from `Stats::rebuild_before(&all, &workout)` and the new stats from `Stats::rebuild(&all)`.
 
   **Store:**
   - `#[async_trait]` or native async trait `Store: Send + Sync`, with methods `get_stats(user) -> (Stats, version: u64)` (version 0 and empty `Stats` for a new user), `put_stats(user, stats, expected_version) -> Result<(), StoreError::Conflict|..>`, `get_workout`, `put_workout(user, workout, summary)`, `delete_workout`, `list_workouts(user, limit, cursor)` and `all_workouts(user)`.
@@ -488,6 +452,7 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 ## Done
 
 - **M0: Bootstrap the toolchain.** Cargo workspace with `/api/health`, `web/` skeleton, dev-only npm tooling, `infra/app` skeleton, `make check` and CI un-gated (D3, D18).
+- **M1: Workout domain and records.** `tetsu-core` validates workouts and computes volume, Epley, stats, summaries and `Stats::rebuild_before`, with sentence-named tests and a proptest (D19, D20, D21).
 
 ---
 

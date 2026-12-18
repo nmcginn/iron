@@ -93,3 +93,19 @@ Biome (format and lint), TypeScript (`--checkJs`, no emit) and Playwright are de
 ### 18. M0 toolchain choices
 
 Rust 1.100.1 and Node 24.24.0 (the current stable and the Active LTS; the roadmap's original 1.97.0 and 22.23.5 were stale) are pinned, and the session-start hook installs the pinned Node because the container ships 22, and the release profile is size-optimised (`opt-level = "z"`, LTO, stripped, `panic = "abort"`). npm dev dependencies are saved at exact versions (`package-lock.json` is committed) so nightly runs are reproducible. `make test` passes a glob to `node --test` because Node (22 and 24 alike) rejects a bare directory. `index.html` carries an empty `data:,` favicon so the smoke test's no-console-errors rule isn't tripped by `/favicon.ico`; real icons arrive in M14. The provider lock file lists linux and macOS hashes so it works on the maintainer's machine as well as CI.
+
+### 19. Money-like arithmetic in tenths of a pound
+
+`tetsu-core` sums volume and compares records in whole tenths (`i64`), and Epley is rounded half-up in integer arithmetic. Float sums of 0.1 lb weights drift (0.1 × 3 is 0.30000000000000004), and a drifting number could turn a tie into a "record". Weights round half away from zero (102.25 → 102.3), which matches JS `Math.round` for the non-negative weights we have. Whole-number pounds serialize as `100`, not `100.0`, so payloads match what the browser writes.
+
+### 20. Summary and stats details PLAN left open *(setup default)*
+
+- `last_done_at` is the workout's `started_at`, the same clock records are ordered by.
+- `top_set` is the heaviest set, with more reps winning a weight tie, so the most-reps set for bodyweight work.
+- A record needs a previous value to beat. An exercise done before but never at a weight (or never at 0 lb) has no previous `heaviest`, `e1rm` or `reps`, so that kind is not a record, same as `workout_volume`.
+- A tie keeps the earlier workout as the holder.
+
+### 21. Prior stats come from `Stats::rebuild_before`
+
+"Compare against workouts that started earlier" is a core rule, so core owns it: `rebuild_before(workouts, target)` keeps only workouts ordered before `target` by `(started_at, id)` and never `target`'s own id, so an edited or moved workout is never judged against its old self. The API's slow path calls it rather than reimplementing the filter.
+

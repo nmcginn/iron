@@ -2,14 +2,19 @@
 
 ## Shape
 
-*As of M0, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
+*As of M1, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
 
 ```
 Cargo.toml                    workspace (edition 2024, lints, size-optimised release profile)
 Makefile                      help install run fmt lint typecheck boundary test doc e2e infra-check check
 package.json, biome.json, tsconfig.json, tsconfig.core.json, playwright.config.js   dev tooling only
 crates/
-  tetsu-core/                 pure domain: model, validate, metrics (volume, Epley), stats (apply/rebuild), summary
+  tetsu-core/                 pure domain (M1); tests in tests/{records,validation,wire,properties}.rs
+    src/model.rs              Workout, ExerciseEntry, SetEntry, ExerciseId, RecordKind, RecordValue, lb JSON writer
+    src/validate.rs           validate(): PLAN § API limits, rounds weights, normalises to UTC
+    src/metrics.rs            volume, exercise_volume, epley; integer-tenths helpers (D19)
+    src/stats.rs              Stats, ExerciseStats; apply, rebuild, rebuild_before (D21)
+    src/summary.rs            summarize(): Summary, RecordHit, PerExercise
   tetsu-api/
     src/lib.rs                router(AppState); M0: AppState { version } and GET /api/health; store and auth arrive in M3
     src/routes.rs             handlers per PLAN § API
