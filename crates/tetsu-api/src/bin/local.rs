@@ -1,0 +1,40 @@
+//! Local dev server: serves `web/` and `/api` on 127.0.0.1 (`make run`).
+
+use std::net::SocketAddr;
+
+use anyhow::{Context, bail};
+use tetsu_api::{AppState, router};
+use tower_http::services::ServeDir;
+
+fn port_from_args() -> anyhow::Result<u16> {
+    let mut args = std::env::args().skip(1);
+    let mut port = 8080;
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--port" => {
+                let value = args
+                    .next()
+                    .context("--port needs a number, e.g. --port 8080")?;
+                port = value
+                    .parse()
+                    .with_context(|| format!("--port {value:?} is not a valid port number"))?;
+            }
+            other => bail!("unknown argument {other:?}; the only option is --port <number>"),
+        }
+    }
+    Ok(port)
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let port = port_from_args()?;
+    // `web/` is exactly what gets served in production, so no build step sits in between.
+    let app = router(AppState::from_env()).fallback_service(ServeDir::new("web"));
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let listener = tokio::net::TcpListener::bind(addr).await.with_context(|| {
+        format!("couldn't listen on {addr}; is another server using that port?")
+    })?;
+    println!("Tetsu running at http://{addr}");
+    axum::serve(listener, app).await?;
+    Ok(())
+}

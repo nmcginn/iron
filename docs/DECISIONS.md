@@ -89,3 +89,7 @@ No long-lived AWS keys. The deploy role is created once by the maintainer in `in
 ### 17. Dev-only npm tooling at the repo root *(setup default)*
 
 Biome (format and lint), TypeScript (`--checkJs`, no emit) and Playwright are devDependencies in a private root `package.json`. JS unit tests use Node's built-in `node --test`, so there's no test-framework dependency. None of this is served.
+
+### 18. M0 toolchain choices
+
+Rust 1.100.1 and Node 24.24.0 (the current stable and the Active LTS; the roadmap's original 1.97.0 and 22.23.5 were stale) are pinned, and the session-start hook installs the pinned Node because the container ships 22, and the release profile is size-optimised (`opt-level = "z"`, LTO, stripped, `panic = "abort"`). npm dev dependencies are saved at exact versions (`package-lock.json` is committed) so nightly runs are reproducible. `make test` passes a glob to `node --test` because Node (22 and 24 alike) rejects a bare directory. `index.html` carries an empty `data:,` favicon so the smoke test's no-console-errors rule isn't tripped by `/favicon.ico`; real icons arrive in M14. The provider lock file lists linux and macOS hashes so it works on the maintainer's machine as well as CI.

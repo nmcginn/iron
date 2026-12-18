@@ -1,0 +1,36 @@
+[package]
+name = "tetsu-api"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "HTTP-to-core translation for Tetsu."
+
+[lints]
+workspace = true
+
+[lib]
+name = "tetsu_api"
+path = "src/lib.rs"
+
+[[bin]]
+name = "tetsu-lambda"
+path = "src/bin/lambda.rs"
+
+[[bin]]
+name = "tetsu-local"
+path = "src/bin/local.rs"
+
+[dependencies]
+anyhow = "1"
+axum = "0.8"
+lambda_http = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
+tower-http = { version = "0.6", features = ["fs"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }

@@ -12,8 +12,16 @@ if [ -x /opt/pw-browsers/chromium ] && [ -n "${CLAUDE_ENV_FILE:-}" ]; then
   echo 'export PLAYWRIGHT_CHROMIUM_PATH=/opt/pw-browsers/chromium' >> "$CLAUDE_ENV_FILE"
 fi
 
-# Before M0 there is nothing to install.
-[ -f Cargo.toml ] || exit 0
+# Node, pinned in .nvmrc. The container ships an older one, so fetch the pinned
+# release from nodejs.org when it differs (the same way tofu is handled below).
+if [ -f .nvmrc ]; then
+  want="$(tr -d '[:space:]v' < .nvmrc)"
+  have="$(node --version 2>/dev/null | tr -d v || true)"
+  if [ "$have" != "$want" ]; then
+    curl -fsSL "https://nodejs.org/dist/v${want}/node-v${want}-linux-x64.tar.xz" \
+      | tar -xJ -C /usr/local --strip-components=1
+  fi
+fi
 
 # rust-toolchain.toml makes rustup install the pinned toolchain on first use.
 cargo fetch --locked

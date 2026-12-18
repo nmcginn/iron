@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "skipLibCheck": true
+  },
+  "include": ["web/js/**/*.js", "web/config.js", "tests/**/*.js", "tools/**/*.js", "tools/**/*.mjs", "playwright.config.js"],
+  "exclude": ["web/js/core/**"]
+}
