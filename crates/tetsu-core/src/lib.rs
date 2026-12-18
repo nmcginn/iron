@@ -2,4 +2,24 @@
 //!
 //! No async, no AWS, no HTTP and no clock: time is always passed in. `make boundary`
 //! fails if this crate depends on tokio, axum, hyper, lambda or aws.
-//! The domain arrives in M1; this crate is empty until then.
+//!
+//! The pieces, in the order a save uses them:
+//! 1. [`validate`] checks and normalises an incoming [`Workout`].
+//! 2. [`Stats::rebuild_before`] (or the current [`Stats`] on the fast path) gives the
+//!    history that came *before* this workout (PLAN § Records).
+//! 3. [`summarize`] compares the workout with that history.
+//! 4. [`Stats::apply`] / [`Stats::rebuild`] fold the workout into the running stats.
+
+mod metrics;
+mod model;
+mod stats;
+mod summary;
+mod validate;
+
+pub use metrics::{epley, exercise_volume, volume};
+pub use model::{
+    ExerciseEntry, ExerciseId, ExerciseIdError, RecordKind, RecordValue, SetEntry, Workout,
+};
+pub use stats::{ExerciseStats, Stats};
+pub use summary::{PerExercise, RecordHit, Summary, summarize};
+pub use validate::{ValidationError, validate};
