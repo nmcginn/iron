@@ -14,8 +14,8 @@ If a task is larger than one PR, land the smallest **complete** slice: one the m
 
 Update this at the end of every session.
 
-- Current: M0 to M6, M8 and M9 are done. With `make run` a person can start a workout, pick exercises (a front and back muscle map lights up as they are added), log sets, finish and see it saved, with local-first saving and retry. The deployed backend code exists (`tetsu-lambda` on DynamoDB, `tetsu-presignup`) and the infra for the table, both Lambdas and the API now exists in OpenTofu (`infra/bootstrap`, `infra/app`), but none of it is applied or tested against real AWS until M12's first deploy. Not yet: real summary, history, sign-in, Cognito and hosting, deploy.
-- Next up: M7. The JS size cap is removed (D28), so M7, M11, M13 and M14 are unblocked (M15 needs M6, now done, and M8). M10 can also start.
+- Current: M0 to M9 are done. With `make run` a person can start a workout, pick exercises (a front and back muscle map lights up as they are added), log sets, finish and see a summary with records, a comparison to their best and a fun equivalent, with local-first saving and retry. The deployed backend code exists (`tetsu-lambda` on DynamoDB, `tetsu-presignup`) and the infra for the table, both Lambdas and the API now exists in OpenTofu (`infra/bootstrap`, `infra/app`), but none of it is applied or tested against real AWS until M12's first deploy. Not yet: history, sign-in, Cognito and hosting, deploy.
+- Next up: M10. M11, M13 (needs M7, now done) and M14 are unblocked, and so is M15.
 - Open PRs waiting on review: none from the loop.
 - Maintainer to-dos. None of these block the loop until M12's first real deploy; `docs/DEPLOY.md` (written in M12) gives the exact steps:
   - Pick the app's domain name.
@@ -33,33 +33,6 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 ---
 
 ## Open
-
-### M7: End-of-workout summary
-
-- [ ] **Finishing a workout shows a satisfying summary built from the server's `Summary`.**
-  *Needs:* M5. *Decided (D28):* no JS size cap. *Note (M5, D25):* `ui/summary.js` already shows "Saving…", "Saved offline…" and, after a reload, fetches `GET /api/workouts/{id}`; `sync.summaryFor(id)` holds the server's Summary for this session. M7 replaces the "Saved ✓ + volume" view and keeps that plumbing.
-
-  **Files:**
-  - `web/js/core/fun.js`: `funEquivalent(volumeLb)` per PLAN § Summary screen fun.
-  - `web/js/core/summary-view.js`: a pure `summaryViewModel(summary, catalogById) -> {headline, comparison, records: [{label, detail}], firsts, perExercise, fun}`. It produces the strings, for example "New volume record! Previous best 11,200 lb", "82% of your best (15,000 lb)", or "Cable Row: heaviest 120 lb (prev 110 lb)". Exercise names come from the catalog, with "Unknown exercise" as fallback.
-  - `web/js/ui/summary.js`:
-    - "Saving…" while pending.
-    - "Saved offline. Stats will appear when you're back online." when the device is offline.
-    - The full view once the PUT returns.
-    - A count-up of total volume, disabled under `prefers-reduced-motion`.
-    - A **Done** button that goes to Home.
-    - The view model is cached in `sessionStorage` so a reload of `#/summary/<id>` still renders it. If there is no cached view model and the device is online, it fetches `GET /api/workouts/{id}`.
-
-  *Acceptance:*
-  - `node --test` for `summaryViewModel` covers:
-    - first workout ever: no comparison, everything in firsts
-    - volume record
-    - not a record, with percentage
-    - all four record kinds' wording
-    - a ties-produce-nothing fixture
-  - `node --test` for `funEquivalent` covers the boundaries: under 15 lb → null, 15 → bowling ball, a large volume picks the largest object with a count of 1–20.
-  - Playwright: a second, heavier workout shows "New volume record" and a heaviest record. The page is fully rendered with reduced motion, and is screenshotted at both viewports.
-  - `make check` passes.
 
 ### M10: OpenTofu: Cognito with Google, and hosting
 
@@ -163,7 +136,7 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 ### M13: History
 
 - [ ] **Past workouts can be listed, viewed, edited, deleted, and repeated.**
-  *Needs:* M7.
+  *Needs:* M7 (done).
 
   **Screens:**
   - `#/history`: infinite list via `next_cursor`, 20 per page, showing date, duration, exercise count, volume and the first 40 chars of the notes.
@@ -236,6 +209,7 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 
 - **M5: Workout UI vertical slice.** Hash router and `main.js` boot, Home/workout/picker/summary-placeholder screens, `io/api.js` + `io/sync.js` (retry queue, 4xx kept as failed), `core/pending.js`, e2e at 380 and 1280 px for flow, pre-fill, reload, 500-then-200 and offline finish (D25).
 - **M6: Muscle map.** Vendored front/back polygons, pure `core/muscles.js` (`muscleLoad`, `describeLoad`), class-toggling `ui/bodymap.js`, shown on the workout screen and in the picker with a hover/focus preview (D29).
+- **M7: End-of-workout summary.** `core/fun.js` and `core/summary-view.js`, the full `ui/summary.js` (records, comparison, firsts, per-exercise, count-up with reduced-motion skip) and a sessionStorage view cache that `sync` invalidates (D30).
 - **M8: DynamoDB store and Lambda.** `DynamoStore` (transactional commit, pure marshalling and request builders), the `tetsu-lambda` entrypoint, the `tetsu-presignup` allowlist trigger, `make lambda` (D26).
 - **M9: OpenTofu bootstrap, data, compute, API.** `infra/bootstrap` (state bucket, GitHub OIDC deploy role pinned to `master`, permissions boundary) and `infra/app` (provisioned 5/5 table, both arm64 Lambdas, 14-day logs, HTTP API with open health and JWT proxy routes), `tofu test` for both, the `infra-guard` JS test, and `make infra-check` over both stacks (D27).
 

@@ -256,3 +256,58 @@ test("methods work when destructured, as UI code will use them", () => {
   saveActive(active);
   assert.deepEqual(loadActive(), active);
 });
+
+const view = {
+  headline: "Workout saved",
+  isRecord: false,
+  volumeLb: 420,
+  comparison: "Nothing to compare against yet. This is your first benchmark.",
+  totals: { duration: "45m", sets: "2 sets", reps: "20 reps" },
+  records: [],
+  firsts: ["Cable Lateral Raise"],
+  perExercise: [],
+  fun: "about 28 bowling balls",
+};
+
+test("the summary view is cached per workout for the session, and only the latest", () => {
+  const session = fakeStorage();
+  const store = createStore(fakeStorage(), quietLog(), session);
+  assert.equal(store.loadSummaryView("a"), null);
+  store.saveSummaryView("a", view);
+  assert.deepEqual(store.loadSummaryView("a"), view);
+  assert.equal(store.loadSummaryView("b"), null, "another workout's summary is never shown");
+  store.saveSummaryView("b", { ...view, volumeLb: 1 });
+  assert.equal(store.loadSummaryView("a"), null);
+  assert.equal(store.loadSummaryView("b")?.volumeLb, 1);
+});
+
+test("clearing the summary view only forgets that workout", () => {
+  const store = createStore(fakeStorage(), quietLog(), fakeStorage());
+  store.saveSummaryView("a", view);
+  store.clearSummaryView("b");
+  assert.deepEqual(store.loadSummaryView("a"), view);
+  store.clearSummaryView("a");
+  assert.equal(store.loadSummaryView("a"), null);
+});
+
+test("a corrupt or foreign cached summary is ignored, never thrown", () => {
+  const session = fakeStorage({ "tetsu.summary.v1": "{not json" });
+  const store = createStore(fakeStorage(), quietLog(), session);
+  assert.equal(store.loadSummaryView("a"), null);
+  session.data.set("tetsu.summary.v1", JSON.stringify({ id: "a", view: { headline: 3 } }));
+  assert.equal(store.loadSummaryView("a"), null);
+  store.clearSummaryView("a"); // unreadable: must not throw
+});
+
+test("a blocked or full sessionStorage never breaks the summary", () => {
+  const session = fakeStorage();
+  session.failWrites = true;
+  const log = quietLog();
+  const store = createStore(fakeStorage(), log, session);
+  store.saveSummaryView("a", view);
+  assert.equal(store.loadSummaryView("a"), null);
+  assert.equal(log.warnings.length, 1);
+  const none = createStore(fakeStorage(), quietLog());
+  none.saveSummaryView("a", view);
+  assert.equal(none.loadSummaryView("a"), null);
+});

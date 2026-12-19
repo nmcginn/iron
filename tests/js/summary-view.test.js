@@ -1,0 +1,173 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  countUpValue,
+  isSummaryView,
+  summaryViewModel,
+  UNKNOWN_EXERCISE,
+} from "../../web/js/core/summary-view.js";
+
+const catalog = new Map([
+  ["0007", { name: "Cable Row" }],
+  ["0042", { name: "Push-Up" }],
+]);
+
+/** @param {Record<string, any>} [over] a Summary as the server sends it */
+function summary(over = {}) {
+  return {
+    workout_id: "w1",
+    duration_s: 3720,
+    set_count: 14,
+    rep_count: 140,
+    volume_lb: 12340,
+    previous_best_volume_lb: 15000,
+    is_volume_record: false,
+    records: [],
+    firsts: [],
+    per_exercise: [{ exercise_id: "0007", volume_lb: 900, top_set: { weight_lb: 30, reps: 10 } }],
+    ...over,
+  };
+}
+
+test("the first workout ever has no comparison and lists everything under firsts", () => {
+  const view = summaryViewModel(
+    summary({
+      previous_best_volume_lb: null,
+      firsts: ["0007", "0042"],
+      volume_lb: 900,
+      per_exercise: [
+        { exercise_id: "0007", volume_lb: 900, top_set: { weight_lb: 30, reps: 10 } },
+        { exercise_id: "0042", volume_lb: 0, top_set: { weight_lb: 0, reps: 12 } },
+      ],
+    }),
+    catalog,
+  );
+  assert.equal(view.headline, "Workout saved");
+  assert.equal(view.isRecord, false);
+  assert.match(view.comparison, /^Nothing to compare against yet/);
+  assert.deepEqual(view.firsts, ["Cable Row", "Push-Up"]);
+  assert.deepEqual(view.records, []);
+});
+
+test("a volume record says so and names the previous best", () => {
+  const view = summaryViewModel(
+    summary({ is_volume_record: true, previous_best_volume_lb: 11200 }),
+    catalog,
+  );
+  assert.equal(view.headline, "New volume record!");
+  assert.equal(view.isRecord, true);
+  assert.equal(view.comparison, "Previous best 11,200 lb");
+  assert.equal(view.volumeLb, 12340);
+});
+
+test("not a record: the percentage of your best, rounded down", () => {
+  // 12,340 / 15,000 = 82.27%
+  assert.equal(summaryViewModel(summary(), catalog).comparison, "82% of your best (15,000 lb)");
+  // 14,940 / 15,000 = 99.6%: must not read as 100%.
+  assert.equal(
+    summaryViewModel(summary({ volume_lb: 14940 }), catalog).comparison,
+    "99% of your best (15,000 lb)",
+  );
+  assert.equal(
+    summaryViewModel(summary({ volume_lb: 0 }), catalog).comparison,
+    "0% of your best (15,000 lb)",
+  );
+});
+
+test("equalling your best is a tie, not a record and not 100%", () => {
+  const view = summaryViewModel(summary({ volume_lb: 15000 }), catalog);
+  assert.equal(view.headline, "Workout saved");
+  assert.equal(view.comparison, "Matched your best (15,000 lb)");
+});
+
+test("all four record kinds are worded for a lifter", () => {
+  const view = summaryViewModel(
+    summary({
+      records: [
+        { exercise_id: "0007", kind: "heaviest", value: 120, previous: 110 },
+        { exercise_id: "0007", kind: "e1rm", value: 160, previous: 146.7 },
+        { exercise_id: "0007", kind: "volume", value: 3000, previous: 2800 },
+        { exercise_id: "0042", kind: "reps", value: 25, previous: 20 },
+      ],
+    }),
+    catalog,
+  );
+  assert.deepEqual(view.records, [
+    { label: "Cable Row", detail: "Heaviest 120 lb (prev 110 lb)" },
+    { label: "Cable Row", detail: "Est. 1RM 160 lb (prev 146.7 lb)" },
+    { label: "Cable Row", detail: "Volume 3,000 lb (prev 2,800 lb)" },
+    { label: "Push-Up", detail: "Most reps 25 (prev 20)" },
+  ]);
+});
+
+test("a summary with no records, no firsts and ties produces nothing to celebrate", () => {
+  // A tie yields no RecordHit server-side, so the view has no records and no firsts.
+  const view = summaryViewModel(summary({ records: [], firsts: [] }), catalog);
+  assert.deepEqual(view.records, []);
+  assert.deepEqual(view.firsts, []);
+});
+
+test("an exercise missing from the catalog is called Unknown exercise", () => {
+  const view = summaryViewModel(
+    summary({
+      firsts: ["9999"],
+      records: [{ exercise_id: "9999", kind: "heaviest", value: 5, previous: 4 }],
+      per_exercise: [{ exercise_id: "9999", volume_lb: 50, top_set: { weight_lb: 5, reps: 10 } }],
+    }),
+    catalog,
+  );
+  assert.equal(UNKNOWN_EXERCISE, "Unknown exercise");
+  assert.deepEqual(view.firsts, ["Unknown exercise"]);
+  assert.equal(view.records[0]?.label, "Unknown exercise");
+  assert.equal(view.perExercise[0]?.name, "Unknown exercise");
+});
+
+test("totals and per-exercise lines read naturally, including bodyweight sets", () => {
+  const view = summaryViewModel(
+    summary({
+      set_count: 1,
+      rep_count: 1,
+      duration_s: 45,
+      per_exercise: [
+        { exercise_id: "0007", volume_lb: 1025, top_set: { weight_lb: 102.25, reps: 10 } },
+        { exercise_id: "0042", volume_lb: 0, top_set: { weight_lb: 0, reps: 12 } },
+        { exercise_id: "0042", volume_lb: 0, top_set: { weight_lb: 0, reps: 1 } },
+      ],
+    }),
+    catalog,
+  );
+  assert.deepEqual(view.totals, { duration: "45s", sets: "1 set", reps: "1 rep" });
+  assert.deepEqual(
+    view.perExercise.map((e) => [e.name, e.volume, e.topSet]),
+    [
+      // 102.25 shows as 102.3 (the display rounds to a tenth, PLAN § Units).
+      ["Cable Row", "1,025 lb", "102.3 lb × 10"],
+      ["Push-Up", "0 lb", "12 reps"],
+      ["Push-Up", "0 lb", "1 rep"],
+    ],
+  );
+});
+
+test("the fun line comes from the volume, and is null for a tiny one", () => {
+  // 12,340 / 2,900 = 4.25: the elephant (13,000) is too heavy, the compact car is the largest that fits.
+  assert.equal(summaryViewModel(summary(), catalog).fun, "about 4 compact cars");
+  assert.equal(summaryViewModel(summary({ volume_lb: 10 }), catalog).fun, null);
+});
+
+test("the view model survives JSON, so it can be cached as it is", () => {
+  const view = summaryViewModel(summary({ is_volume_record: true }), catalog);
+  assert.deepEqual(JSON.parse(JSON.stringify(view)), view);
+  assert.equal(isSummaryView(JSON.parse(JSON.stringify(view))), true);
+  assert.equal(isSummaryView({ headline: "x" }), false);
+  assert.equal(isSummaryView(null), false);
+});
+
+test("the count-up starts at 0, eases, and lands exactly on the volume", () => {
+  assert.equal(countUpValue(12340, 0, 900), 0);
+  assert.equal(countUpValue(12340, -5, 900), 0);
+  const mid = countUpValue(12340, 450, 900);
+  assert.ok(mid > 12340 / 2 && mid < 12340, `eased out: ${mid}`);
+  assert.equal(countUpValue(12340, 900, 900), 12340);
+  assert.equal(countUpValue(12340, 5000, 900), 12340);
+  assert.equal(countUpValue(12340, 100, 0), 12340, "no duration means no animation");
+});

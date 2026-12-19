@@ -37,7 +37,7 @@ function reply(status, value) {
  * @param {(number | null)[]} putStatuses one per PUT; the last repeats
  */
 function setup(putStatuses) {
-  const store = createStore(memoryStorage(), { warn() {} });
+  const store = createStore(memoryStorage(), { warn() {} }, memoryStorage());
   /** @type {string[]} */
   const puts = [];
   let statsCalls = 0;
@@ -183,4 +183,26 @@ test("listeners hear about status changes until they unsubscribe", async () => {
   store.enqueuePending(workout("b"));
   await sync.drain();
   assert.equal(calls, seen);
+});
+
+test("a successful save forgets the cached summary view of that workout, so an edit can't show old numbers", async () => {
+  const { store, sync } = setup([200]);
+  const stale = {
+    headline: "old",
+    isRecord: false,
+    volumeLb: 1,
+    comparison: "",
+    totals: { duration: "", sets: "", reps: "" },
+    records: [],
+    firsts: [],
+    perExercise: [],
+    fun: null,
+  };
+  store.saveSummaryView("a", stale);
+  store.saveSummaryView("other", stale);
+  store.enqueuePending(workout("a"));
+  await sync.drain();
+  assert.equal(store.loadSummaryView("a"), null);
+  store.saveSummaryView("other", stale);
+  assert.equal(store.loadSummaryView("other")?.headline, "old");
 });

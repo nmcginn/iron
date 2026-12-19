@@ -10,12 +10,14 @@
 // Keys are `tetsu.<name>.v<N>`. A change to a stored shape means a new version and a
 // migration function in core.
 
+import { isSummaryView } from "../core/summary-view.js";
 import { isActiveWorkout } from "../core/workout.js";
 
 export const KEYS = {
   active: "tetsu.active.v1",
   pending: "tetsu.pending.v1",
   stats: "tetsu.stats.v1",
+  summary: "tetsu.summary.v1", // sessionStorage: the last summary shown, so a reload needs no network
   activeCorrupt: "tetsu.active-corrupt.v1",
   pendingCorrupt: "tetsu.pending-corrupt.v1",
 };
@@ -70,8 +72,11 @@ function isStats(value) {
  * @param {Pick<Storage, "getItem" | "setItem" | "removeItem"> | null | undefined} storage
  *   `localStorage` in the app, an in-memory stub in tests. Null means unavailable.
  * @param {{warn: (...args: unknown[]) => void}} [log]
+ * @param {Pick<Storage, "getItem" | "setItem" | "removeItem"> | null} [session]
+ *   `sessionStorage`: only the summary view cache lives there. It is a convenience, never the
+ *   only copy of anything, so its failures are quiet.
  */
-export function createStore(storage, log = console) {
+export function createStore(storage, log = console, session = null) {
   /**
    * @param {string} key
    * @param {(value: unknown) => boolean} isValid
@@ -215,17 +220,65 @@ export function createStore(storage, log = console) {
     saveStats(stats) {
       return write(KEYS.stats, stats);
     },
+
+    /**
+     * @param {string} id workout id
+     * @returns {import("../core/summary-view.js").SummaryView | null} the cached summary view
+     *   for exactly this workout; null for another workout, nothing cached, or unreadable data
+     */
+    loadSummaryView(id) {
+      try {
+        const raw = session?.getItem(KEYS.summary) ?? null;
+        if (raw === null) return null;
+        const parsed = JSON.parse(raw);
+        return parsed?.id === id && isSummaryView(parsed.view) ? parsed.view : null;
+      } catch {
+        return null;
+      }
+    },
+
+    /**
+     * Forget the cached view of `id`. A save of that workout just returned a newer Summary
+     * (an edit re-saves the same id), so the old numbers must not survive a reload.
+     * @param {string} id
+     */
+    clearSummaryView(id) {
+      try {
+        const raw = session?.getItem(KEYS.summary) ?? null;
+        if (raw !== null && JSON.parse(raw)?.id === id) session?.removeItem(KEYS.summary);
+      } catch {
+        // Unreadable cache: loadSummaryView ignores it as well.
+      }
+    },
+
+    /**
+     * Keeps only the latest summary: a person looks at one at a time.
+     * @param {string} id
+     * @param {import("../core/summary-view.js").SummaryView} view
+     */
+    saveSummaryView(id, view) {
+      try {
+        session?.setItem(KEYS.summary, JSON.stringify({ id, view }));
+      } catch (err) {
+        log.warn("Tetsu: couldn't cache the summary; it will be fetched again on reload.", err);
+      }
+    },
   };
   return api;
 }
 
+/** @param {"localStorage" | "sessionStorage"} name @returns {Storage | null} null if blocked */
+function browserStorage(name) {
+  try {
+    return globalThis[name];
+  } catch {
+    return null;
+  }
+}
+
 /** The app's store, on the browser's localStorage (null if the browser blocks access to it). */
 export const store = createStore(
-  (() => {
-    try {
-      return globalThis.localStorage;
-    } catch {
-      return null;
-    }
-  })(),
+  browserStorage("localStorage"),
+  console,
+  browserStorage("sessionStorage"),
 );

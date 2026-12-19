@@ -65,6 +65,7 @@ export function createSync({
         const res = await api.putWorkout(item.workout);
         if (res.ok) {
           summaries.set(item.id, res.value?.summary ?? null);
+          store.clearSummaryView(item.id);
           savedAny = true;
           attempt = 0;
           // If this write fails the item stays queued (a repeat PUT is harmless); looping would never end.
