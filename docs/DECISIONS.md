@@ -171,7 +171,7 @@ Rust 1.100.1 and Node 24.24.0 (the current stable and the Active LTS; the roadma
 - **The Lambda roles get exactly the item actions `DynamoStore` calls** (`GetItem`, `BatchGetItem`, `Query`, `PutItem`, `DeleteItem`). No `Scan`, no `UpdateItem`, no index ARN.
 - **Log groups are created by OpenTofu** with 14-day retention. The functions log JSON into them via `logging_config`.
 - **The HTTP API has the `$default` stage,** so `/api/...` reaches the Lambda unprefixed. Throttling is 10 rps steady, burst 20. `GET /api/health` is the one open route.
-- **`jwt_issuer` and `jwt_audience` are temporary variables** so the authorizer validates before M10's Cognito exists. M10 deletes them.
+- **`jwt_issuer` and `jwt_audience` are temporary variables** so the authorizer validates before M10's Cognito exists. M10 deleted them (D31).
 - **`infra-guard` forbids more than the roadmap listed:** EC2, EIP, KMS keys, Secrets Manager, Route 53 zones, WAF, global tables, plus on-demand billing, autoscaling, GSIs, PITR, log retention other than 14, and a CloudFront price class other than 100. Each bills monthly or breaks D8. It strips comments first, so explanations of why don't trip it.
 
 ### 28. No size cap on app JS
@@ -196,3 +196,14 @@ The maintainer answered the open question from the M5–M9 nights: remove the 60
 - **The view model is cached in `sessionStorage` (`tetsu.summary.v1`), latest workout only,** so a reload needs no network. It is a convenience, never the only copy, so its failures are quiet. `sync` clears the cache for an id on every 2xx for it, so an edit (which re-saves the same id) can't show old numbers after a reload. A workout still in the queue never shows a cached view.
 - **The count-up runs once per visit** (900 ms, ease-out, lands exactly on the volume) and is skipped under `prefers-reduced-motion`. The animating number is outside any live region so a screen reader isn't read every frame.
 
+### 31. Cognito and hosting infra details (M10)
+
+- **The authorizer's issuer and audience come from the pool and client** (`https://<pool endpoint>`, `[tetsu-web client id]`). `jwt_issuer` and `jwt_audience` are gone, so there is nothing to keep in step by hand.
+- **The pool is ESSENTIALS with open self-sign-up and Google as the only provider.** Google's first sign-in has to create a user, so admin-only creation would block it. The pre-sign-up trigger is the gate (D5), and a `tofu test` fails if it is unwired. The client lists `Google` alone, so Cognito's own email-and-password sign-up is never offered. Its only non-OAuth auth flow is `ALLOW_REFRESH_TOKEN_AUTH`.
+- **The domain prefix is `tetsu-<random_id hex>` as the roadmap said.** This adds the `hashicorp/random` provider (infra only; the browser still ships no dependency). The hex lives in state, so it never changes.
+- **The classic hosted UI is used, not managed login v2.** `identity_provider=Google` on the authorize URL (M11) goes straight to Google, so there is no Cognito page to brand, and v2 needs a branding resource for nothing.
+- **Managed CloudFront policies are named by their documented ids** (CachingOptimized, CachingDisabled, AllViewerExceptHostHeader), not looked up, so `tofu test` can assert which one `/api/*` uses. Under a mock provider a data source's id is random.
+- **The certificate carries `region = "us-east-1"` explicitly.** The provider is already there; stating it on the resource means moving the provider can't silently break CloudFront.
+- **The first apply is two-pass.** The domain lives at a registrar, so nothing can add the validation record, and `aws_acm_certificate_validation` waits for it. M12's runbook applies `-target=aws_acm_certificate.site`, then the record is added, then the full apply.
+- **The bucket has `force_destroy`.** It only holds a copy of `web/`, which every deploy rewrites.
+- **The deploy role's existing grants cover everything created here** (`cognito-idp:*`, `cloudfront:*`, `acm:*`, `tetsu-web-<account>` S3, `lambda:*` on `tetsu-*`), so `infra/bootstrap` is unchanged and need not be re-applied.

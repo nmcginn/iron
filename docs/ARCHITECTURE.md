@@ -46,7 +46,7 @@ tests/
 tools/                        build-catalog.mjs + catalog-lib.mjs (M2; `make catalog`), render-icons.mjs, write-config.mjs
 infra/
   bootstrap/                  state.tf (bucket), deploy.tf (OIDC provider, tetsu-deploy role, tetsu-app-boundary), tests/ (applied once by hand, local state) (M9)
-  app/                        data.tf (table), compute.tf (Lambdas, roles, logs), api.tf (HTTP API) (M9); Cognito, S3/CloudFront/ACM (M10); tests/*.tftest.hcl
+  app/                        data.tf (table), compute.tf (Lambdas, roles, logs), api.tf (HTTP API) (M9), auth.tf (Cognito pool, Google IdP, web client, domain), hosting.tf (S3, CloudFront, ACM) (M10); tests/*.tftest.hcl
 THIRD_PARTY_NOTICES.md        dataset MIT notice (text data only; never its images/videos)
 docs/                         PLAN, ROADMAP, DECISIONS, ARCHITECTURE, DEPLOY (M12)
 ```

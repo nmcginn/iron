@@ -35,15 +35,3 @@ variable "app_version" {
   type        = string
   default     = "dev"
 }
-
-# TODO(M10): replace both with references to the Cognito user pool and web client, and delete
-# these variables. Until the pool exists the JWT authorizer needs something to validate against.
-variable "jwt_issuer" {
-  description = "Token issuer the API accepts, https://cognito-idp.us-east-1.amazonaws.com/<pool id>."
-  type        = string
-}
-
-variable "jwt_audience" {
-  description = "App client ids the API accepts."
-  type        = list(string)
-}
