@@ -160,3 +160,16 @@ Rust 1.100.1 and Node 24.24.0 (the current stable and the Active LTS; the roadma
 - **Release profile** is now `opt-level = "s"`, thin LTO, as the roadmap specified (D18's `z` + fat LTO was a guess). `panic = "abort"` stays, since a panic in a Lambda should end the container, not continue with unknown state.
 - **Logs** are JSON via `tracing`. `store error` lines moved from `eprintln!` to `tracing::error!`, and `tetsu-local` prints them with the plain formatter. The presignup trigger logs that a sign-up was refused, never the email.
 - **Presignup rejects on every unclear input:** a missing or blank email, or an unset/blank/comma-only `ALLOWED_EMAILS`. Cognito shows the Lambda's error text as "PreSignUp failed with error <text>.", so the message is not shown bare; M11's login screen should show it verbatim as written there.
+
+
+### 27. Infra for the data, compute and API half (M9)
+
+- **The deploy role cannot make itself or a Lambda more powerful.** The roadmap said "a policy scoped to `tetsu-*`", but the deploy role is itself `tetsu-deploy`, so a `role/tetsu-*` grant would let it rewrite its own permissions. IAM statements are limited to roles named `tetsu-app-*`, and `iam:CreateRole` requires the `tetsu-app-boundary` permissions boundary (table item actions and log writes only). The Lambda roles carry it. The cost is one extra bootstrap policy.
+- **Statements that can't be scoped say why.** API Gateway, Cognito, CloudFront and ACM ids are generated, and `logs:DescribeLogGroups` has no resource level. Their grants use `*` or a service-wide path, with a comment where they sit.
+- **Policies are written with `jsonencode`, not `aws_iam_policy_document`,** so `tofu test` can parse and assert them. Under `mock_provider` a data source's `json` is a random string.
+- **Bootstrap state is local and never committed.** It creates the bucket the app state lives in. The OIDC provider is created, not looked up, and there is one per account: import it if it exists.
+- **The Lambda roles get exactly the item actions `DynamoStore` calls** (`GetItem`, `BatchGetItem`, `Query`, `PutItem`, `DeleteItem`). No `Scan`, no `UpdateItem`, no index ARN.
+- **Log groups are created by OpenTofu** with 14-day retention. The functions log JSON into them via `logging_config`.
+- **The HTTP API has the `$default` stage,** so `/api/...` reaches the Lambda unprefixed. Throttling is 10 rps steady, burst 20. `GET /api/health` is the one open route.
+- **`jwt_issuer` and `jwt_audience` are temporary variables** so the authorizer validates before M10's Cognito exists. M10 deletes them.
+- **`infra-guard` forbids more than the roadmap listed:** EC2, EIP, KMS keys, Secrets Manager, Route 53 zones, WAF, global tables, plus on-demand billing, autoscaling, GSIs, PITR, log retention other than 14, and a CloudFront price class other than 100. Each bills monthly or breaks D8. It strips comments first, so explanations of why don't trip it.

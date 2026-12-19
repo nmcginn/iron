@@ -41,12 +41,12 @@ web/                          served as-is; no build step
   js/io/                      store.js (localStorage adapter, M4); api.js (fetch + auth header), sync.js (pending queue + retry), catalog.js (M5); auth.js (Cognito) (later)
   js/ui/                      dom.js (h, btn), home, workout, picker, pending (banner), summary (placeholder) (M5); bodymap, body-data, history, login (later)
 tests/
-  js/                         node --test: core units, boundary, budget, catalog, infra-guard
+  js/                         node --test: core units, boundary, budget, catalog, infra-guard (M9)
   e2e/                        Playwright specs against tetsu-local; fixtures.js gives each test its own dev user (M5)
 tools/                        build-catalog.mjs + catalog-lib.mjs (M2; `make catalog`), render-icons.mjs, write-config.mjs
 infra/
-  bootstrap/                  state bucket + GitHub OIDC deploy role (applied once by hand)
-  app/                        DynamoDB, Lambdas, HTTP API, Cognito, S3/CloudFront/ACM; tests/*.tftest.hcl
+  bootstrap/                  state.tf (bucket), deploy.tf (OIDC provider, tetsu-deploy role, tetsu-app-boundary), tests/ (applied once by hand, local state) (M9)
+  app/                        data.tf (table), compute.tf (Lambdas, roles, logs), api.tf (HTTP API) (M9); Cognito, S3/CloudFront/ACM (M10); tests/*.tftest.hcl
 THIRD_PARTY_NOTICES.md        dataset MIT notice (text data only; never its images/videos)
 docs/                         PLAN, ROADMAP, DECISIONS, ARCHITECTURE, DEPLOY (M12)
 ```

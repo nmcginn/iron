@@ -14,9 +14,9 @@ If a task is larger than one PR, land the smallest **complete** slice: one the m
 
 Update this at the end of every session.
 
-- Current: M0 to M5 and M8 are done. With `make run` a person can start a workout, pick exercises, log sets, finish and see it saved, with local-first saving and retry. The deployed backend code exists (`tetsu-lambda` on DynamoDB, `tetsu-presignup`) but is untested against real AWS until M9, M10 and M12. Not yet: muscle map, real summary, history, sign-in, infra, deploy.
-- Next up: **every remaining browser task (M6, M7, M11, M13, M14, M15) needs JS room that the budget question below has to give first.** M9 and M10 (infra) are not blocked and can start.
-- Open PRs waiting on review: the M8 PR.
+- Current: M0 to M5, M8 and M9 are done. With `make run` a person can start a workout, pick exercises, log sets, finish and see it saved, with local-first saving and retry. The deployed backend code exists (`tetsu-lambda` on DynamoDB, `tetsu-presignup`) and the infra for the table, both Lambdas and the API now exists in OpenTofu (`infra/bootstrap`, `infra/app`), but none of it is applied or tested against real AWS until M12's first deploy. Not yet: muscle map, real summary, history, sign-in, Cognito and hosting, deploy.
+- Next up: **every remaining browser task (M6, M7, M11, M13, M14, M15) needs JS room that the budget question below has to give first.** M10 (Cognito and hosting) is not blocked and can start.
+- Open PRs waiting on review: the M9 PR.
 - Maintainer to-dos. None of these block the loop until M12's first real deploy; `docs/DEPLOY.md` (written in M12) gives the exact steps:
   - Pick the app's domain name.
   - Create a Google OAuth client.
@@ -80,38 +80,10 @@ Questions the loop could not answer without guessing at behaviour, architecture 
   - Playwright: a second, heavier workout shows "New volume record" and a heaviest record. The page is fully rendered with reduced motion, and is screenshotted at both viewports.
   - `make check` passes.
 
-### M9: OpenTofu: bootstrap, data, compute, API
-
-- [ ] **`infra/bootstrap` and the data/compute/API half of `infra/app` are written, validated and tested with mocks.**
-  *Needs:* M8.
-
-  **`infra/bootstrap/`**, applied once by the maintainer with local credentials and local state; do not commit state:
-  - An S3 state bucket `tetsu-tfstate-<account_id>` with versioning, SSE-S3, public access block and `prevent_destroy`.
-  - IAM OIDC provider for `token.actions.githubusercontent.com`.
-  - An IAM role `tetsu-deploy` trusted only for `repo:nmcginn/iron:ref:refs/heads/master` with `aud = sts.amazonaws.com`. Attach a policy scoped to `tetsu-*` resources where the service allows it. Leave a comment wherever it can't be scoped, explaining why.
-  - Outputs: `state_bucket` and `deploy_role_arn`.
-
-  **`infra/app/`:**
-  - `backend "s3"` with `use_lockfile = true`. The bucket is supplied at `init` time via `-backend-config`.
-  - `variables.tf`: `domain_name`, `google_client_id`, `google_client_secret` (sensitive), `allowed_emails` (sensitive, list), `lambda_api_zip` and `lambda_presignup_zip` (paths), `app_version`.
-  - **`data.tf`:** DynamoDB `tetsu` with `PROVISIONED` 5/5, `pk`/`sk` strings, PITR off (D8), and `deletion_protection_enabled = true`.
-  - **`compute.tf`:**
-    - Lambda `tetsu-api`: `provided.al2023`, `arm64`, 256 MB, 10 s timeout, env `TABLE_NAME` and `TETSU_VERSION`, IAM limited to that table's item actions plus logs.
-    - Lambda `tetsu-presignup`: 128 MB, env `ALLOWED_EMAILS`.
-    - Log groups for both with 14-day retention.
-  - **`api.tf`:**
-    - API Gateway HTTP API with the `$default` stage, auto-deploy and throttling of 20 rps burst / 10 rps steady.
-    - Route `GET /api/health` with no auth.
-    - Route `ANY /api/{proxy+}` with a JWT authorizer whose `issuer` and `audience` come from M10's user pool and client. Until M10 exists, keep them as variables marked `# TODO(M10)`, and have M10 wire them.
-    - Lambda proxy integration with payload format 2.0.
-  - **`tests/app.tftest.hcl`** uses `mock_provider "aws"` and asserts: table billing mode and capacity, both Lambdas use `arm64`, log retention is 14, the health route has `authorization_type = "NONE"`, the proxy route is `JWT`, and there are no `aws_nat_gateway`, `aws_vpc` or `aws_lb` resources (assert by a grep-style test in `tests/js/infra-guard.test.js` over `infra/**/*.tf`).
-
-  *Acceptance:* `make infra-check` passes (fmt, validate and `tofu test` for both stacks; bootstrap gets its own `tests/` with mocks). The infra-guard JS test fails on any `.tf` containing `aws_nat_gateway`, `aws_lb`, `aws_db_instance`, `aws_elasticache`, `provisioned_concurrent_executions` or `aws_vpc_endpoint`. `make check` passes.
-
 ### M10: OpenTofu: Cognito with Google, and hosting
 
 - [ ] **`infra/app` adds the Cognito user pool with Google sign-in and the pre-sign-up trigger, plus S3 + CloudFront + ACM hosting with `/api/*` routed to the HTTP API.**
-  *Needs:* M9.
+  *Needs:* M9. *Note (M9, D27):* M9 left `jwt_issuer` and `jwt_audience` as variables (`# TODO(M10)` in `variables.tf`). Delete them, point the authorizer in `api.tf` at the pool and client, and drop them from `tests/app.tftest.hcl`'s `variables`. Lambda roles are named `tetsu-app-*` with the bootstrap boundary, which allows only the tetsu table and logs, so the presignup role (logs only) needs nothing new. The deploy role's `cognito-idp:*`, `cloudfront:*`, `acm:*` and `tetsu-web-<account_id>` S3 grants are already in place; check them against what you create.
 
   **`auth.tf`:**
   - User pool `tetsu`, feature plan `ESSENTIALS`, email as username attribute, self-sign-up allowed (the allowlist trigger gates it).
@@ -174,7 +146,7 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 ### M12: Deploy workflow and runbook
 
 - [ ] **Merging to `master` deploys Tetsu, and `docs/DEPLOY.md` takes the maintainer from an empty AWS account to a working login.**
-  *Needs:* M10, M11.
+  *Needs:* M10, M11. *Note (M9, D27):* `infra/app` has no default for `lambda_api_zip`, `lambda_presignup_zip`, `jwt_*` (until M10) or `app_version`'s git SHA; pass them as `TF_VAR_*`. `make lambda` writes the zips under `target/lambda/<bin>/bootstrap.zip`. The runbook must also say that if the account already has a GitHub OIDC provider, `infra/bootstrap` needs `tofu import aws_iam_openid_connect_provider.github <arn>` first.
 
   **`.github/workflows/deploy.yml`:**
   - Triggers on `workflow_run` of CI completing successfully on `master`, plus `workflow_dispatch`.
@@ -283,6 +255,7 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 
 - **M5: Workout UI vertical slice.** Hash router and `main.js` boot, Home/workout/picker/summary-placeholder screens, `io/api.js` + `io/sync.js` (retry queue, 4xx kept as failed), `core/pending.js`, e2e at 380 and 1280 px for flow, pre-fill, reload, 500-then-200 and offline finish (D25).
 - **M8: DynamoDB store and Lambda.** `DynamoStore` (transactional commit, pure marshalling and request builders), the `tetsu-lambda` entrypoint, the `tetsu-presignup` allowlist trigger, `make lambda` (D26).
+- **M9: OpenTofu bootstrap, data, compute, API.** `infra/bootstrap` (state bucket, GitHub OIDC deploy role pinned to `master`, permissions boundary) and `infra/app` (provisioned 5/5 table, both arm64 Lambdas, 14-day logs, HTTP API with open health and JWT proxy routes), `tofu test` for both, the `infra-guard` JS test, and `make infra-check` over both stacks (D27).
 
 ---
 

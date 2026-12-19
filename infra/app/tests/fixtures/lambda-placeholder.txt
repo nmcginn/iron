@@ -1,0 +1,2 @@
+Stands in for a Lambda zip in `tofu test`. The mock provider never uploads it; the config only
+needs a file to hash.
