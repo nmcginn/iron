@@ -1,11 +1,14 @@
 // Boot and the hash router (PLAN § Screens). What the screens share lives in `ctx`.
 
+import { mustSignIn } from "./core/tokens.js";
 import { api } from "./io/api.js";
+import { auth } from "./io/auth.js";
 import { loadCatalog } from "./io/catalog.js";
-import { createSync } from "./io/sync.js";
 import { createStore, store } from "./io/store.js";
+import { createSync } from "./io/sync.js";
 import { btn, h } from "./ui/dom.js";
 import { mountHome } from "./ui/home.js";
+import { mountLogin } from "./ui/login.js";
 import { mountPicker } from "./ui/picker.js";
 import { mountSummary } from "./ui/summary.js";
 import { mountWorkout } from "./ui/workout.js";
@@ -15,6 +18,8 @@ import { mountWorkout } from "./ui/workout.js";
  *   store: ReturnType<typeof createStore>,
  *   api: typeof api,
  *   sync: ReturnType<typeof createSync>,
+ *   auth: typeof auth,
+ *   authMessage: string | null,
  *   catalog: import("./io/catalog.js").Exercise[],
  *   byId: Map<string, import("./io/catalog.js").Exercise>,
  *   now: () => number,
@@ -36,6 +41,8 @@ function showFailure(message, action = "Reload") {
 }
 
 async function boot() {
+  // Before anything else: a sign-in callback's code is single-use and must leave the address bar.
+  const signedIn = await auth.handleCallback();
   const loaded = await loadCatalog();
   if (!loaded.ok) return showFailure(loaded.message);
 
@@ -45,6 +52,8 @@ async function boot() {
     store,
     api,
     sync,
+    auth,
+    authMessage: signedIn && !signedIn.ok ? signedIn.message : null,
     catalog: loaded.catalog,
     byId: loaded.byId,
     now: () => Date.now(),
@@ -55,6 +64,16 @@ async function boot() {
     scrollTo: null,
   };
 
+  /** @param {string} path */
+  const needsLogin = (path) =>
+    mustSignIn({
+      mode: auth.mode,
+      signedIn: auth.isSignedIn(),
+      hasActiveWorkout: ctx.store.loadActive() !== null,
+      path,
+    });
+  const currentPath = () => location.hash.replace(/^#/, "") || "/";
+
   /** @type {() => void} */
   let unmount = () => {};
   function route() {
@@ -62,9 +81,14 @@ async function boot() {
     unmount = () => {};
     const keepScroll = ctx.scrollTo !== null;
     const path = location.hash.replace(/^#/, "") || "/";
+    if (needsLogin(path)) {
+      location.replace("#/login"); // hashchange runs route() again
+      return;
+    }
     const summary = /^\/summary\/([^/]+)$/.exec(path);
     try {
-      if (path === "/workout") unmount = mountWorkout(root, ctx);
+      if (path === "/login") unmount = mountLogin(root, ctx);
+      else if (path === "/workout") unmount = mountWorkout(root, ctx);
       else if (path === "/workout/add") unmount = mountPicker(root, ctx);
       else if (summary?.[1]) unmount = mountSummary(root, ctx, decodeURIComponent(summary[1]));
       else unmount = mountHome(root, ctx);
@@ -79,6 +103,11 @@ async function boot() {
   }
 
   window.addEventListener("hashchange", route);
+  // A 401 that a refresh couldn't fix drops the tokens (io/api.js); go to sign-in unless a
+  // workout is in progress. The pending queue stays where it is.
+  sync.subscribe(() => {
+    if (sync.status().signIn && needsLogin(currentPath())) route();
+  });
   // Retry on app start and whenever the network comes back (PLAN § local-first).
   window.addEventListener("online", () => void sync.drain());
   route();

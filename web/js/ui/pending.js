@@ -32,6 +32,7 @@ export function pendingBanner(ctx) {
           `${waiting.length} workout${waiting.length === 1 ? " is" : "s are"} waiting to save. ${note}`,
         ),
       );
+      if (status.signIn) el.append(h("a", { class: "btn btn-block", href: "#/login" }, "Sign in"));
     }
 
     for (const item of failed) {

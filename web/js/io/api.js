@@ -3,12 +3,14 @@
 
 import defaultConfig from "../../config.js";
 import { saveOutcome } from "../core/pending.js";
+import { auth as defaultAuth } from "./auth.js";
 
 /**
  * @typedef {{kind: "offline" | "auth" | "invalid" | "server", message: string, status: number | null}} ApiError
  *   what to tell the person: no response / 401 / refused for good / try again later
  * @typedef {{ok: true, value: any, status: number} | {ok: false, error: ApiError}} ApiResult
  * @typedef {{apiBase: string, auth: {mode: string, user?: string}}} Config
+ * @typedef {Pick<ReturnType<typeof import("./auth.js").createAuth>, "getAccessToken" | "refresh" | "invalidate">} Auth
  */
 
 const MESSAGES = {
@@ -16,21 +18,32 @@ const MESSAGES = {
   auth: "You're signed out. Sign in again and your workout will sync; it's safe on this phone.",
   server: "The server had a problem. Your workout is safe on this phone and we'll retry.",
   invalid: "The server couldn't accept this workout.",
+  unavailable:
+    "Couldn't reach sign-in to refresh your session. Your workout is safe on this phone and we'll retry.",
 };
 
 /**
- * @param {{fetch?: typeof fetch, config?: Config}} [deps] replaced by stubs in unit tests
+ * @param {{fetch?: typeof fetch, config?: Config, auth?: Auth}} [deps] replaced by stubs in unit tests
  */
 export function createApi({
   fetch: fetchFn = (...a) => globalThis.fetch(...a),
   config = defaultConfig,
+  auth = defaultAuth,
 } = {}) {
-  /** @returns {Record<string, string>} */
-  function authHeaders() {
-    // Dev mode only; Cognito arrives in M11.
-    return config.auth.mode === "dev" && config.auth.user
-      ? { Authorization: `Bearer ${config.auth.user}` }
-      : {};
+  /**
+   * @returns {Promise<{headers: Record<string, string>} | {error: ApiError}>} no `headers` means
+   *   the call must not be made: there is nobody to make it as
+   */
+  async function authHeaders() {
+    if (config.auth.mode === "dev") {
+      return { headers: config.auth.user ? { Authorization: `Bearer ${config.auth.user}` } : {} };
+    }
+    const got = await auth.getAccessToken();
+    if (got.token !== null) return { headers: { Authorization: `Bearer ${got.token}` } };
+    // 401 is what tells sync to stop retrying and ask for sign-in; "unavailable" is just a retry.
+    return got.why === "signed_out"
+      ? { error: { kind: "auth", message: MESSAGES.auth, status: 401 } }
+      : { error: { kind: "offline", message: MESSAGES.unavailable, status: null } };
   }
 
   /**
@@ -39,20 +52,42 @@ export function createApi({
    * @returns {Promise<ApiResult>}
    */
   async function apiFetch(path, opts = {}) {
-    /** @type {Response} */
-    let res;
-    try {
-      res = await fetchFn(config.apiBase + path, {
-        method: opts.method ?? "GET",
-        headers: {
-          ...authHeaders(),
-          ...(opts.body === undefined ? {} : { "Content-Type": "application/json" }),
-        },
-        body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
-      });
-    } catch {
-      return { ok: false, error: { kind: "offline", message: MESSAGES.offline, status: null } };
+    /** @type {Response | null} */
+    let res = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const who = await authHeaders();
+      if (!("headers" in who)) return { ok: false, error: who.error };
+      try {
+        res = await fetchFn(config.apiBase + path, {
+          method: opts.method ?? "GET",
+          headers: {
+            ...who.headers,
+            ...(opts.body === undefined ? {} : { "Content-Type": "application/json" }),
+          },
+          body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+        });
+      } catch {
+        return { ok: false, error: { kind: "offline", message: MESSAGES.offline, status: null } };
+      }
+      // A 401 may only mean the token expired early: refresh once and ask again (M11).
+      if (res.status !== 401 || config.auth.mode === "dev") break;
+      if (attempt === 1) {
+        // Refreshed and still refused: this session is no use, so ask the person to sign in.
+        auth.invalidate();
+        break;
+      }
+      const refreshed = await auth.refresh();
+      if (refreshed === "unavailable") {
+        // Can't tell whether the session is good, so don't sign anyone out: retry later.
+        return {
+          ok: false,
+          error: { kind: "offline", message: MESSAGES.unavailable, status: null },
+        };
+      }
+      if (refreshed === "rejected") break; // auth has already dropped the tokens
     }
+    if (!res)
+      return { ok: false, error: { kind: "offline", message: MESSAGES.offline, status: null } };
     /** @type {any} */
     let body = null;
     try {

@@ -1,7 +1,7 @@
 // Home. Start goes straight to the picker, so Home → first ✓ is Start, pick, ✓.
 
-import { newWorkout } from "../core/workout.js";
 import { uuidv7 } from "../core/uuid7.js";
+import { newWorkout } from "../core/workout.js";
 import { btn, h } from "./dom.js";
 import { pendingBanner } from "./pending.js";
 
@@ -44,6 +44,10 @@ export function mountHome(root, ctx) {
         `${stats.workouts} workout${stats.workouts === 1 ? "" : "s"} logged`,
       ),
     );
+  }
+  if (ctx.auth.mode === "cognito" && ctx.auth.isSignedIn()) {
+    // Signing out leaves the workout and the save queue alone: only the tokens go.
+    root.append(btn("btn-quiet", "Sign out", () => ctx.auth.signOut()));
   }
   return banner.destroy;
 }
