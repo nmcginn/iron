@@ -34,11 +34,12 @@ function matchesWordStart(haystack, token) {
 }
 
 /**
- * @param {CatalogExercise[]} catalog
+ * @template {CatalogExercise} T
+ * @param {T[]} catalog
  * @param {string} query
  * @param {{equipment?: string, stats?: StatsLike | null}} [options] `equipment` is a catalog
  *   equipment group; omit it, or pass "all", for no filter
- * @returns {{recent: CatalogExercise[], results: CatalogExercise[]}}
+ * @returns {{recent: T[], results: T[]}}
  *   An empty query returns `recent` (up to 10 exercises with history, newest first) and
  *   `results` as the whole filtered catalog A–Z. A query returns no `recent`, and `results`
  *   ranked: name starts with the first word typed, then a typed word starts a word of the
@@ -63,7 +64,7 @@ export function searchExercises(catalog, query, options = {}) {
   }
 
   const first = tokens[0] ?? "";
-  /** @type {{exercise: CatalogExercise, lower: string, rank: number, done: number}[]} */
+  /** @type {{exercise: T, lower: string, rank: number, done: number}[]} */
   const hits = [];
   for (const exercise of pool) {
     const lower = exercise.name.toLowerCase();

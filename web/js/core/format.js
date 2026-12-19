@@ -35,3 +35,15 @@ export function formatDuration(durationS) {
   if (minutes < 60) return `${minutes}m`;
   return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
 }
+
+/**
+ * @param {number} durationS
+ * @returns {string} "7:05" or "1:02:05": the running clock on the workout screen
+ */
+export function formatClock(durationS) {
+  const total = Math.max(0, Math.floor(durationS));
+  const hours = Math.floor(total / 3600);
+  const mm = String(Math.floor(total / 60) % 60).padStart(2, "0");
+  const ss = String(total % 60).padStart(2, "0");
+  return hours > 0 ? `${hours}:${mm}:${ss}` : `${Math.floor(total / 60)}:${ss}`;
+}

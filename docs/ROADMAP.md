@@ -14,9 +14,9 @@ If a task is larger than one PR, land the smallest **complete** slice: one the m
 
 Update this at the end of every session.
 
-- Current: M0 to M4 are done. `tetsu-api` serves every PLAN § API route for stats and workouts over `MemoryStore` (`make run`); the browser has all its pure workout logic and the `localStorage` adapter (`web/js/core/`, `io/store.js`) but no screens and doesn't call the API yet.
-- Next up: M5 (workout UI vertical slice).
-- Open PRs waiting on review: the M4 PR.
+- Current: M0 to M5 are done. With `make run` a person can start a workout, pick exercises, log sets, finish and see it saved, with local-first saving and retry. Not yet: muscle map, real summary, history, sign-in, DynamoDB, deploy.
+- Next up: M6 (muscle map) is blocked on the JS budget question below. M7 (summary), M8 (DynamoDB) and M11 (sign-in) can start.
+- Open PRs waiting on review: the M5 PR.
 - Maintainer to-dos. None of these block the loop until M12's first real deploy; `docs/DEPLOY.md` (written in M12) gives the exact steps:
   - Pick the app's domain name.
   - Create a Google OAuth client.
@@ -28,44 +28,16 @@ Update this at the end of every session.
 
 Questions the loop could not answer without guessing at behaviour, architecture or the plan. Each names the task it blocks. When the maintainer answers, record the answer in `docs/DECISIONS.md`, add a *Decided* note to the task, and delete the question here.
 
-- (none open.)
+- **Does the 60 KB JS budget cover the vendored body polygons?** *Blocks M6.* `web/js` is now 61,380 of 61,440 bytes (the whole M5 UI, sync and api are in it), and the front and back polygon data for 17 regions will itself be tens of KB, so M6 cannot fit as the test is written. Options: (a) give generated data modules such as `ui/body-data.js` their own cap (say 30 KB) and count only hand-written code against 60 KB; (b) raise the budget to something like 100 KB; (c) simplify the polygons to a few KB each and keep 60 KB. Recommendation: (a), since the budget exists to keep hand-written code small and fast to parse, and the catalog is already measured on its own. Whichever it is, M7 and M11 will also need room, so trimming M5's UI is not a lasting answer.
 
 ---
 
 ## Open
 
-### M5: Workout UI vertical slice
-
-- [ ] **Locally, a person can start a workout, pick exercises, log sets, finish, and see it saved.**
-  *Needs:* M3, M4, M2.
-
-  **Files:**
-  - `web/js/main.js`: hash router per PLAN § Screens. Only `#/`, `#/workout`, `#/workout/add` and `#/summary/<id>` exist in this task. The summary is a placeholder that says "Saved ✓" with the volume once the PUT succeeds.
-  - `web/js/ui/dom.js`: a tiny `h(tag, attrs, ...children)` helper.
-  - `web/js/ui/home.js`, `web/js/ui/workout.js`, `web/js/ui/picker.js`.
-  - `web/js/io/api.js`:
-    - `apiFetch(path, opts)` adds `Authorization` from config. In dev mode that's `Bearer dev:me`; M11 adds Cognito.
-    - `getStats()` and `putWorkout(w)`.
-  - `web/js/io/sync.js`: drains the pending queue with `backoff.js` timing, also on `online` and app start, per PLAN § local-first.
-
-  **Behaviour**, all per PLAN § Workout behaviour:
-  - The UI calls only `core/workout.js` actions, then `store.saveActive`, then re-renders.
-  - Stats are fetched on app start and after every successful save, and cached via `store.saveStats`. Pre-fill uses the cache, so it works offline.
-  - The picker has a search input (debounced 50 ms), equipment chips (All, Cable, Bodyweight, Dumbbell, Barbell, Band, Kettlebell), a Recent section, and results showing name, equipment and primary regions. Tapping a result adds the exercise and returns to `#/workout`.
-  - **Resume workout** appears on Home when `tetsu.active.v1` exists.
-
-  *Acceptance:* Playwright e2e at both viewports, with screenshots saved:
-  1. Full flow: start, add "Cable Lateral Raise" via search, add a set, change the weight with the stepper, check 2 sets, finish. The summary shows "Saved ✓" and the right volume.
-  2. Start a second workout and add the same exercise. Rows are pre-filled with the first workout's sets.
-  3. Reload mid-workout. Every row, value and check state is restored.
-  4. With the API route stubbed to 500 twice then 200 via `page.route`, finish eventually saves, and the pending queue empties.
-
-  All touch targets in the workout view are ≥ 44 px, asserted via `boundingBox`. There is no horizontal scroll at 380 px. The budget test passes. `make check` passes.
-
 ### M6: Muscle map
 
 - [ ] **The picker and workout screen show a front and back body map that lights up primary and secondary regions as exercises are added.**
-  *Needs:* M5.
+  *Needs:* M5. *Blocked on:* the JS budget question above.
 
   **Files:**
   - `web/js/ui/body-data.js`: polygon data vendored from `giavinh79/react-body-highlighter` (`src/assets/index.ts`, MIT). It is converted to a plain JS object keyed by **our** region ids per PLAN § Muscle map, `{front: {chest: ["x y x y ..."], ...}, back: {...}, base: {front: [...], back: [...]}}`, with the MIT notice in a header comment. Add the notice to `THIRD_PARTY_NOTICES.md` too.
@@ -84,7 +56,7 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 ### M7: End-of-workout summary
 
 - [ ] **Finishing a workout shows a satisfying summary built from the server's `Summary`.**
-  *Needs:* M5.
+  *Needs:* M5. *Note (M5, D25):* `ui/summary.js` already shows "Saving…", "Saved offline…" and, after a reload, fetches `GET /api/workouts/{id}`; `sync.summaryFor(id)` holds the server's Summary for this session. M7 replaces the "Saved ✓ + volume" view and keeps that plumbing.
 
   **Files:**
   - `web/js/core/fun.js`: `funEquivalent(volumeLb)` per PLAN § Summary screen fun.
@@ -339,6 +311,8 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 - **M2: Exercise catalog.** `tools/build-catalog.mjs` + `catalog-lib.mjs` generate the committed `web/data/` (1,046 exercises, 189 KiB), `core/regions.js` holds the 17 regions, `make catalog`, and `THIRD_PARTY_NOTICES.md` (D22).
 - **M3: HTTP API over an in-memory store.** `/api/stats` and `/api/workouts` routes with dev and API Gateway auth, `MemoryStore` and an atomic `Store::commit`; `make run` now has a working backend (D23).
 - **M4: Client workout state.** Pure `core/` workout actions, `uuid7`, `search`, `format`, `backoff`, plus the `io/store.js` localStorage adapter with corrupt-data and full-storage handling (D24).
+
+- **M5: Workout UI vertical slice.** Hash router and `main.js` boot, Home/workout/picker/summary-placeholder screens, `io/api.js` + `io/sync.js` (retry queue, 4xx kept as failed), `core/pending.js`, e2e at 380 and 1280 px for flow, pre-fill, reload, 500-then-200 and offline finish (D25).
 
 ---
 

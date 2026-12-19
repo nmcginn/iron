@@ -135,3 +135,16 @@ Rust 1.100.1 and Node 24.24.0 (the current stable and the Active LTS; the roadma
 - Search: every typed word must be a substring; the rank is "name starts with the first word", else "any typed word starts a word", else any match. The equipment chip narrows **Recent** too (PLAN is silent; showing a barbell row under the Cable chip looked wrong). The full catalog is returned for an empty query, so the UI chooses how many rows to draw.
 - `io/store.js`: a pending item is `{id, workout, failed?: {status, message}}`; `enqueuePending` replaces by id. Unreadable active or pending JSON is copied to `tetsu.active-corrupt.v1` / `tetsu.pending-corrupt.v1` (first copy wins) before anything can overwrite it, because losing sets to a truncated write is the one thing this app must not do. Writes return `{ok:false, error:{kind:"storage"}}` instead of throwing, so the UI can say the workout is not safe. `finishToPending` enqueues before it clears the active slot: a crash in between leaves the workout in both places, never neither.
 
+### 25. Workout UI details the roadmap left open
+
+- **Start goes straight to the picker**, since an empty workout has nothing to show. Home → first ✓ is Start, pick an exercise, ✓.
+- **Value changes repaint in place; structure changes rebuild.** Weight, reps and ✓ update the existing inputs, so a tap on ✓ is never lost to a re-render and a half-typed "10." isn't reformatted. Add, remove and move rebuild the cards. Every change is written to storage before either kind of paint.
+- **A set's ✕ is hidden once the set is checked.** Remove set has no confirmation (PLAN) and no undo, so a stray tap must not delete a logged set. Uncheck it first.
+- **Numeric fields select their text on focus**, so typing replaces the "0" instead of making "450".
+- **Narrow layout is two lines per set** (weight over reps, one tall ✓ beside them). One line cannot hold four 44 px steppers, two 20 px numbers and a 48 px ✓ at 320 px. From 520 px it is one line.
+- **The save decision is core's** (`core/pending.js`, `saveOutcome`): 2xx saved; 401 sign-in; 408, 429, 5xx and no response retry; any other 4xx failed. `io/sync.js` only carries it out. A 401 keeps the queue and stops retrying until the next `drain` (M11 triggers that after sign-in).
+- **A failed (4xx) workout stays in `pending`** with its error and a Copy workout JSON button on Home and the summary.
+- **The M5 summary placeholder asks the server** (`GET /api/workouts/{id}`) when reloaded after the save, so the screen is never blank. M7 replaces the view and keeps the lookup.
+- **e2e tests give each test its own dev user** by stubbing `config.js`, because the local server's in-memory store is shared by all tests. Retry timing is driven with `page.clock`, not real 2 s and 4 s waits.
+- **Size**: `web/js` is 61,380 of 61,440 bytes after this change. See the open question on M6.
+
