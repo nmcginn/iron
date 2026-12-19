@@ -37,9 +37,9 @@ web/                          served as-is; no build step
   data/exercises.json         generated catalog, committed (M2)
   data/instructions.json      generated English steps, lazily loaded (M2)
   js/main.js                  boot, `ctx` and the hash router (M5; sets body[data-ready])
-  js/core/                    pure: workout, search, format, backoff, uuid7 (M4); pending (save outcomes, M5); regions (M2), version; muscles, pkce, fun, summary-view (later)
+  js/core/                    pure: workout, search, format, backoff, uuid7 (M4); pending (save outcomes, M5); regions (M2), version; muscles (M6); pkce, fun, summary-view (later)
   js/io/                      store.js (localStorage adapter, M4); api.js (fetch + auth header), sync.js (pending queue + retry), catalog.js (M5); auth.js (Cognito) (later)
-  js/ui/                      dom.js (h, btn), home, workout, picker, pending (banner), summary (placeholder) (M5); bodymap, body-data, history, login (later)
+  js/ui/                      dom.js (h, btn), home, workout, picker, pending (banner), summary (placeholder) (M5); bodymap, body-data (M6); history, login (later)
 tests/
   js/                         node --test: core units, boundary, budget, catalog, infra-guard (M9)
   e2e/                        Playwright specs against tetsu-local; fixtures.js gives each test its own dev user (M5)

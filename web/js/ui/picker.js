@@ -2,8 +2,10 @@
 // page at a time, because building 1,000 buttons per keystroke is slower than the search.
 
 import { REGIONS } from "../core/regions.js";
+import { muscleLoad } from "../core/muscles.js";
 import { searchExercises } from "../core/search.js";
 import { addExercise } from "../core/workout.js";
+import { createBodyMapPanel } from "./bodymap.js";
 import { btn, h } from "./dom.js";
 
 const DEBOUNCE_MS = 50;
@@ -45,6 +47,11 @@ export function mountPicker(root, ctx) {
     message.hidden = false;
   };
   const list = h("div", { class: "results" });
+  const map = createBodyMapPanel();
+  const inWorkoutLoad = muscleLoad(
+    initial.exercises.map((e) => e.exercise_id),
+    ctx.byId,
+  );
   const search = h("input", {
     class: "search",
     type: "search",
@@ -107,12 +114,30 @@ export function mountPicker(root, ctx) {
     ctx.navigate("/workout");
   }
 
+  /** @param {import("../io/catalog.js").Exercise} e */
+  function preview(e) {
+    map.update(inWorkoutLoad, muscleLoad([e.id], ctx.byId));
+  }
+  function clearPreview() {
+    map.update(inWorkoutLoad);
+  }
+
   /** @param {import("../io/catalog.js").Exercise} e @param {boolean} inWorkout */
   function result(e, inWorkout) {
     const regions = e.primary.map((r) => REGION_LABEL.get(r) ?? r).join(", ");
     return h(
       "button",
-      { class: "result", type: "button", dataset: { id: e.id }, onclick: () => pick(e.id) },
+      {
+        class: "result",
+        type: "button",
+        dataset: { id: e.id },
+        onclick: () => pick(e.id),
+        // Hover or keyboard focus previews what this exercise adds; a tap just picks it.
+        onpointerenter: () => preview(e),
+        onfocus: () => preview(e),
+        onpointerleave: clearPreview,
+        onblur: clearPreview,
+      },
       h("span", { class: "result-name" }, e.name),
       h("span", { class: "dim" }, `${e.equipment} · ${regions}`),
       ...(inWorkout ? [h("span", { class: "tag" }, "In workout")] : []),
@@ -120,6 +145,8 @@ export function mountPicker(root, ctx) {
   }
 
   function draw() {
+    // A redraw removes the result under the pointer without a pointerleave.
+    clearPreview();
     const inWorkout = new Set(
       (ctx.store.loadActive() ?? initial).exercises.map((e) => e.exercise_id),
     );
@@ -161,6 +188,7 @@ export function mountPicker(root, ctx) {
       h("h1", null, "Add exercise"),
       h("a", { class: "btn btn-secondary", href: "#/workout" }, "Back"),
     ),
+    map.el,
     search,
     chipBar,
     message,

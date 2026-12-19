@@ -177,3 +177,11 @@ Rust 1.100.1 and Node 24.24.0 (the current stable and the Active LTS; the roadma
 ### 28. No size cap on app JS
 
 The maintainer answered the open question from the M5–M9 nights: remove the 60 KB cap on `web/js` entirely, rather than raising it, splitting generated data out under its own cap, or trimming code to fit. There is no replacement budget or quota. `tests/js/budget.test.js` no longer checks JS. The CSS (15 KB) and catalog (200 KB) caps are unchanged, since the decision covered JS only. Speed still matters (CLAUDE.md priority 3): no framework, no build step, the 16 ms search bar, and class-toggling for the muscle map all stand. This unblocks M6, M7, M11, M13, M14 and M15.
+
+### 29. Muscle map details (M6)
+
+- **Polygons are vendored as data only**, converted from `giavinh79/react-body-highlighter` (MIT) to `web/js/ui/body-data.js` and keyed by our region ids. None of the library's code is used. Head, neck and knees are drawn in the base body colour; left and right soleus are merged into `calves`. The back view's soleus polygons run past y = 2000 and are clipped by the `0 0 1000 2000` viewBox, as in the library.
+- **`updateBodyMap` toggles classes and nothing else.** It keeps its own region → polygons index, so an update walks 17 regions and never queries the DOM. Colours are CSS tokens (`--muscle-base`, `--muscle-secondary`, `--muscle-primary`).
+- **The preview is a dashed outline for any region the hovered or focused exercise works** (primary or secondary), so it never looks like something already in the workout. On touch there is nothing to preview: a tap adds the exercise and returns to the workout, which is the one-tap flow (priority 2). The picker's map therefore shows the workout so far, and the workout screen shows the result.
+- **Each map has a text twin.** `describeLoad` gives "Working: Chest. Also: Front delts, Triceps." in body order. It is the caption beside the map and the map's `aria-label`, so colour is never the only channel.
+- **Maps are 9rem tall (about 150 px wide for the pair)** on both screens, so the picker's results start in the top half of a 380×800 phone.

@@ -11,6 +11,11 @@
   --danger: #ff6b6b;
   --ok: #5ad69a;
 
+  /* Muscle map: base body, secondary and primary regions. */
+  --muscle-base: #2a3036;
+  --muscle-secondary: #94461d;
+  --muscle-primary: var(--accent);
+
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 16px;
@@ -410,4 +415,52 @@ textarea,
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* ---- Muscle map ---- */
+.map-panel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-2) 0;
+}
+
+.bodymap {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+
+/* Each view is 1:2, so two of them are about 150 px wide, well inside 320 px. */
+.bodymap-view {
+  height: 9rem;
+  aspect-ratio: 1 / 2;
+}
+
+.bodymap-base,
+.bodymap-muscle {
+  fill: var(--muscle-base);
+  stroke: var(--bg);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.bodymap-muscle.is-secondary {
+  fill: var(--muscle-secondary);
+}
+
+.bodymap-muscle.is-primary {
+  fill: var(--muscle-primary);
+}
+
+/* The preview is a dashed outline so it never looks like something already in the workout. */
+.bodymap-muscle.is-preview {
+  stroke: var(--text);
+  stroke-dasharray: 3 2;
+  stroke-width: 2;
+}
+
+.map-caption {
+  flex: 1;
+  margin: 0;
 }
