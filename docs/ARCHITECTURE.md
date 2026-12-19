@@ -2,11 +2,11 @@
 
 ## Shape
 
-*As of M5, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
+*As of M8, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
 
 ```
-Cargo.toml                    workspace (edition 2024, lints, size-optimised release profile)
-Makefile                      help install run fmt lint typecheck boundary test doc e2e infra-check check
+Cargo.toml                    workspace (edition 2024, lints, size-optimised release profile, `s` + thin LTO)
+Makefile                      help install run lambda fmt lint typecheck boundary test doc e2e infra-check check
 package.json, biome.json, tsconfig.json, tsconfig.core.json, playwright.config.js   dev tooling only
 crates/
   tetsu-core/                 pure domain (M1); tests in tests/{records,validation,wire,properties}.rs
@@ -23,10 +23,12 @@ crates/
     src/store.rs              Store trait (load, get_*, list, all_workouts, atomic commit), StoreError
     src/memory.rs             MemoryStore (tests, make run), with a commit counter and forced conflicts
     tests/api.rs              every route and status code through the real router (oneshot)
-    src/dynamo.rs             DynamoStore, the only AWS SDK user; pure item marshalling fns (M8)
-    src/bin/lambda.rs         lambda_http shell, AuthMode::ApiGateway, DynamoStore (M3: refuses to start until M8)
+    src/dynamo.rs             DynamoStore, the only AWS SDK user; pure item marshalling, commit request and cancellation mapping, tested without a client (M8, D26)
+    src/bin/lambda.rs         lambda_http shell, AuthMode::ApiGateway, DynamoStore from `TABLE_NAME`, JSON logs (M8)
     src/bin/local.rs          serves web/ + /api on :8080, AuthMode::Dev, MemoryStore
   tetsu-presignup/            Cognito pre-sign-up allowlist Lambda (M8)
+    src/lib.rs                decide(email, allowlist) and the trigger handler; tests inline
+    src/main.rs               lambda_runtime shell; reads ALLOWED_EMAILS
 web/                          served as-is; no build step
   index.html                  single page (`<main id="app">`), hash routes
   config.js                   runtime config (dev default; overwritten at deploy)

@@ -148,3 +148,15 @@ Rust 1.100.1 and Node 24.24.0 (the current stable and the Active LTS; the roadma
 - **e2e tests give each test its own dev user** by stubbing `config.js`, because the local server's in-memory store is shared by all tests. Retry timing is driven with `page.clock`, not real 2 s and 4 s waits.
 - **Size**: `web/js` is 61,380 of 61,440 bytes after this change. See the open question on M6.
 
+
+### 26. DynamoStore and presignup details the roadmap left open
+
+- **Reads are strongly consistent.** The stats version check would catch a stale read, but only by failing the save. Three users never approach the 5 RCU, and a history list that omits the workout just saved would look like data loss.
+- **`load` is one `BatchGetItem`** (stats + workout). If DynamoDB returns `UnprocessedKeys` (throttling) the request fails with a 500 rather than treating the keys as absent: an absent stats item reads as "new user", and the next commit would write fresh stats over real ones. The client retries a 500.
+- **The stats condition uses expression attribute names** (`attribute_not_exists(#pk) OR #version = :expected`), so no attribute can collide with DynamoDB's reserved words. The roadmap spelled it without the `#`; the meaning is identical.
+- **A cancelled transaction is a `Conflict` only for `ConditionalCheckFailed` or `TransactionConflict`.** The workout half has no condition, so the first can only be the stats version moving; the second is another transaction on the same item, which a re-read also fixes. Throttling or size errors are `Backend` (500), not a retry loop.
+- **Paging.** `list_workouts` passes `after` as `ExclusiveStartKey`, which DynamoDB accepts even for a key that no longer exists. `all_workouts` follows `LastEvaluatedKey`, which is the documented rebuild path.
+- **Custom-exercise items are not marshalled yet.** `CustomExercise` and its `Store` methods arrive in M15, which now owns that marshalling and its round-trip test.
+- **Release profile** is now `opt-level = "s"`, thin LTO, as the roadmap specified (D18's `z` + fat LTO was a guess). `panic = "abort"` stays, since a panic in a Lambda should end the container, not continue with unknown state.
+- **Logs** are JSON via `tracing`. `store error` lines moved from `eprintln!` to `tracing::error!`, and `tetsu-local` prints them with the plain formatter. The presignup trigger logs that a sign-up was refused, never the email.
+- **Presignup rejects on every unclear input:** a missing or blank email, or an unset/blank/comma-only `ALLOWED_EMAILS`. Cognito shows the Lambda's error text as "PreSignUp failed with error <text>.", so the message is not shown bare; M11's login screen should show it verbatim as written there.

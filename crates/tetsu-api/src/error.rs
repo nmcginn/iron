@@ -42,7 +42,7 @@ impl From<StoreError> for ApiError {
             // Handlers retry conflicts themselves; one that escapes is a 409 after 3 tries.
             StoreError::Conflict => Self::Conflict,
             StoreError::Backend(cause) => {
-                eprintln!("store error: {cause}");
+                tracing::error!(%cause, "store error");
                 Self::Internal
             }
         }
