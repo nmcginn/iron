@@ -173,3 +173,7 @@ Rust 1.100.1 and Node 24.24.0 (the current stable and the Active LTS; the roadma
 - **The HTTP API has the `$default` stage,** so `/api/...` reaches the Lambda unprefixed. Throttling is 10 rps steady, burst 20. `GET /api/health` is the one open route.
 - **`jwt_issuer` and `jwt_audience` are temporary variables** so the authorizer validates before M10's Cognito exists. M10 deletes them.
 - **`infra-guard` forbids more than the roadmap listed:** EC2, EIP, KMS keys, Secrets Manager, Route 53 zones, WAF, global tables, plus on-demand billing, autoscaling, GSIs, PITR, log retention other than 14, and a CloudFront price class other than 100. Each bills monthly or breaks D8. It strips comments first, so explanations of why don't trip it.
+
+### 28. No size cap on app JS
+
+The maintainer answered the open question from the M5–M9 nights: remove the 60 KB cap on `web/js` entirely, rather than raising it, splitting generated data out under its own cap, or trimming code to fit. There is no replacement budget or quota. `tests/js/budget.test.js` no longer checks JS. The CSS (15 KB) and catalog (200 KB) caps are unchanged, since the decision covered JS only. Speed still matters (CLAUDE.md priority 3): no framework, no build step, the 16 ms search bar, and class-toggling for the muscle map all stand. This unblocks M6, M7, M11, M13, M14 and M15.

@@ -15,8 +15,8 @@ If a task is larger than one PR, land the smallest **complete** slice: one the m
 Update this at the end of every session.
 
 - Current: M0 to M5, M8 and M9 are done. With `make run` a person can start a workout, pick exercises, log sets, finish and see it saved, with local-first saving and retry. The deployed backend code exists (`tetsu-lambda` on DynamoDB, `tetsu-presignup`) and the infra for the table, both Lambdas and the API now exists in OpenTofu (`infra/bootstrap`, `infra/app`), but none of it is applied or tested against real AWS until M12's first deploy. Not yet: muscle map, real summary, history, sign-in, Cognito and hosting, deploy.
-- Next up: **every remaining browser task (M6, M7, M11, M13, M14, M15) needs JS room that the budget question below has to give first.** M10 (Cognito and hosting) is not blocked and can start.
-- Open PRs waiting on review: the M9 PR.
+- Next up: M6. The JS size cap that held the browser tasks is removed (D28), so M6, M7, M11, M13, M14 and M15 are unblocked. M10 can also start.
+- Open PRs waiting on review: none from the loop.
 - Maintainer to-dos. None of these block the loop until M12's first real deploy; `docs/DEPLOY.md` (written in M12) gives the exact steps:
   - Pick the app's domain name.
   - Create a Google OAuth client.
@@ -28,7 +28,7 @@ Update this at the end of every session.
 
 Questions the loop could not answer without guessing at behaviour, architecture or the plan. Each names the task it blocks. When the maintainer answers, record the answer in `docs/DECISIONS.md`, add a *Decided* note to the task, and delete the question here.
 
-- **Does the 60 KB JS budget cover the vendored body polygons?** *Blocks M6, and in practice M7, M11, M13, M14 and M15's UI.* `web/js` is now 61,380 of 61,440 bytes (the whole M5 UI, sync and api are in it), and the front and back polygon data for 17 regions will itself be tens of KB, so M6 cannot fit as the test is written. M7 alone adds about 5 KB of hand-written code (`fun.js`, `summary-view.js`, the new summary screen), which does not fit in the 60 bytes left either; the night that tried to would have had to delete working code or raise the budget, and the budget is the maintainer's call. Options: (a) give generated data modules such as `ui/body-data.js` their own cap (say 30 KB) and count only hand-written code against 60 KB; (b) raise the budget to something like 100 KB; (c) simplify the polygons to a few KB each and keep 60 KB. Recommendation: (a), since the budget exists to keep hand-written code small and fast to parse, and the catalog is already measured on its own. Option (a) alone is not enough for M7 and later: hand-written code will keep growing, so the cap on hand-written code probably needs to rise too (say to 90 KB). Trimming M5's UI is not a lasting answer.
+- (none open.)
 
 ---
 
@@ -37,7 +37,7 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 ### M6: Muscle map
 
 - [ ] **The picker and workout screen show a front and back body map that lights up primary and secondary regions as exercises are added.**
-  *Needs:* M5. *Blocked on:* the JS budget question above.
+  *Needs:* M5. *Decided (D28):* there is no JS size cap, so the vendored polygon data and new screens need no room found for them.
 
   **Files:**
   - `web/js/ui/body-data.js`: polygon data vendored from `giavinh79/react-body-highlighter` (`src/assets/index.ts`, MIT). It is converted to a plain JS object keyed by **our** region ids per PLAN § Muscle map, `{front: {chest: ["x y x y ..."], ...}, back: {...}, base: {front: [...], back: [...]}}`, with the MIT notice in a header comment. Add the notice to `THIRD_PARTY_NOTICES.md` too.
@@ -56,7 +56,7 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 ### M7: End-of-workout summary
 
 - [ ] **Finishing a workout shows a satisfying summary built from the server's `Summary`.**
-  *Needs:* M5. *Blocked on:* the JS budget question above. *Note (M5, D25):* `ui/summary.js` already shows "Saving…", "Saved offline…" and, after a reload, fetches `GET /api/workouts/{id}`; `sync.summaryFor(id)` holds the server's Summary for this session. M7 replaces the "Saved ✓ + volume" view and keeps that plumbing.
+  *Needs:* M5. *Decided (D28):* no JS size cap. *Note (M5, D25):* `ui/summary.js` already shows "Saving…", "Saved offline…" and, after a reload, fetches `GET /api/workouts/{id}`; `sync.summaryFor(id)` holds the server's Summary for this session. M7 replaces the "Saved ✓ + volume" view and keeps that plumbing.
 
   **Files:**
   - `web/js/core/fun.js`: `funEquivalent(volumeLb)` per PLAN § Summary screen fun.
