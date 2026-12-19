@@ -397,10 +397,20 @@ textarea,
   font-size: 0.8rem;
 }
 
-/* ---- Summary placeholder ---- */
+/* ---- Summary ---- */
 .saved {
+  margin: 0;
   color: var(--ok);
-  font-size: 2rem;
+  font-weight: 600;
+}
+
+.headline {
+  margin: var(--space-1) 0 var(--space-2);
+  font-size: 1.5rem;
+}
+
+.headline-record {
+  color: var(--accent);
 }
 
 .volume {
@@ -408,6 +418,49 @@ textarea,
   font-size: 2.5rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.comparison {
+  margin: 0 0 var(--space-3);
+  font-size: 1.125rem;
+}
+
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-2) 0;
+  color: var(--text-dim);
+}
+
+.fun {
+  margin: var(--space-3) 0;
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 1.125rem;
+}
+
+.stat-list {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.stat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.stat-row strong {
+  flex: 1 1 100%;
+}
+
+.summary .btn-big {
+  margin: var(--space-3) 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -34,7 +34,7 @@ test("a save that fails with 500 twice is retried until it lands, and only then 
   await expect.poll(() => puts).toBe(2);
   expect(await pending(page)).toHaveLength(1);
   await page.clock.fastForward(4_100); // second retry, after 4 s: succeeds
-  await expect(page.getByRole("heading", { name: "Saved ✓" })).toBeVisible();
+  await expect(page.getByText("Saved ✓", { exact: true })).toBeVisible();
   expect(await pending(page)).toEqual([]);
   expect(puts).toBe(3);
 
@@ -59,7 +59,7 @@ test("finishing offline keeps the workout, says so, and saves when the network r
   expect(await page.evaluate(() => localStorage.getItem("tetsu.active.v1"))).toBeNull();
 
   await context.setOffline(false);
-  await expect(page.getByRole("heading", { name: "Saved ✓" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Saved ✓", { exact: true })).toBeVisible({ timeout: 15_000 });
   expect(await pending(page)).toEqual([]);
 });
 
@@ -102,7 +102,7 @@ test("a second person's stats don't pre-fill my workout", async ({ page, browser
   await page.locator(".num").first().fill("50");
   await checkButton(page, 1).click();
   await page.getByRole("button", { name: "Finish" }).click();
-  await expect(page.getByRole("heading", { name: "Saved ✓" })).toBeVisible();
+  await expect(page.getByText("Saved ✓", { exact: true })).toBeVisible();
 
   const other = await browser.newContext();
   const page2 = await other.newPage();

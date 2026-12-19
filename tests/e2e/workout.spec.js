@@ -35,7 +35,7 @@ test("start, pick by search, log two sets, finish: the summary says Saved with t
   await noHorizontalScroll(page);
 
   await page.getByRole("button", { name: "Finish" }).click();
-  await expect(page.getByRole("heading", { name: "Saved ✓" })).toBeVisible();
+  await expect(page.getByText("Saved ✓", { exact: true })).toBeVisible();
   await expect(page.locator(".volume")).toHaveText("420 lb");
   await expect(page).toHaveURL(/#\/summary\/[0-9a-f-]{36}$/);
   await page.screenshot({ path: `test-results/summary-${info.project.name}.png` });
@@ -51,7 +51,7 @@ test("the next workout starts with last time's sets already filled in", async ({
   await startWithExercise(page, "lateral raise", NAME);
   await logTwoSets(page);
   await page.getByRole("button", { name: "Finish" }).click();
-  await expect(page.getByRole("heading", { name: "Saved ✓" })).toBeVisible();
+  await expect(page.getByText("Saved ✓", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Done" }).click();
 
   await page.getByRole("button", { name: "Start workout" }).click();
@@ -71,7 +71,7 @@ test("the Recent section lists exercises you have done, newest first", async ({ 
   await startWithExercise(page, "lateral raise", NAME);
   await checkButton(page, 1).click();
   await page.getByRole("button", { name: "Finish" }).click();
-  await expect(page.getByRole("heading", { name: "Saved ✓" })).toBeVisible();
+  await expect(page.getByText("Saved ✓", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Done" }).click();
   await page.getByRole("button", { name: "Start workout" }).click();
   await expect(page.getByRole("heading", { name: "Recent" })).toBeVisible();

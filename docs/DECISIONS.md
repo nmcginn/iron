@@ -185,3 +185,14 @@ The maintainer answered the open question from the M5–M9 nights: remove the 60
 - **The preview is a dashed outline for any region the hovered or focused exercise works** (primary or secondary), so it never looks like something already in the workout. On touch there is nothing to preview: a tap adds the exercise and returns to the workout, which is the one-tap flow (priority 2). The picker's map therefore shows the workout so far, and the workout screen shows the result.
 - **Each map has a text twin.** `describeLoad` gives "Working: Chest. Also: Front delts, Triceps." in body order. It is the caption beside the map and the map's `aria-label`, so colour is never the only channel.
 - **Maps are 9rem tall (about 150 px wide for the pair)** on both screens, so the picker's results start in the top half of a 380×800 phone.
+
+
+### 30. Summary screen details (M7)
+
+- **Words live in core, the server decides records.** `summaryViewModel` only phrases the server's `Summary`; it never recomputes a record. A tie arrives as no `RecordHit`, so it shows nothing celebratory ("Matched your best (200 lb)").
+- **Percentages round down.** 99.6% of your best reads "99%", never "100%" for a workout that is not a tie.
+- **`funEquivalent` counts round down** ("about 3 grand pianos" never claims more than was lifted), so 15 lb is exactly one bowling ball, and the largest object by weight whose count is 1–20 wins (so 3,000 lb is one compact car, not three pianos). Beyond 525,000 lb nothing lands in range and the school bus is reported with its real count rather than dropping the line.
+- **The headline is "New volume record!" or "Workout saved".** There is no "first workout ever" headline: `previous_best_volume_lb: null` also happens when an edited workout is the earliest, so the comparison line says "Nothing to compare against yet" instead of claiming more than the server knows.
+- **The view model is cached in `sessionStorage` (`tetsu.summary.v1`), latest workout only,** so a reload needs no network. It is a convenience, never the only copy, so its failures are quiet. `sync` clears the cache for an id on every 2xx for it, so an edit (which re-saves the same id) can't show old numbers after a reload. A workout still in the queue never shows a cached view.
+- **The count-up runs once per visit** (900 ms, ease-out, lands exactly on the volume) and is skipped under `prefers-reduced-motion`. The animating number is outside any live region so a screen reader isn't read every frame.
+
