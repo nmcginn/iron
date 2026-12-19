@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install run catalog fmt fmt-check lint typecheck boundary test doc e2e infra-check check
+.PHONY: help install run catalog lambda fmt fmt-check lint typecheck boundary test doc e2e infra-check check
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -14,6 +14,11 @@ run: ## Local server on http://localhost:8080 (web/ + /api, in-memory store)
 catalog: ## Regenerate web/data/ from a dataset clone: make catalog DATASET=/path/to/exercises-dataset
 	@test -n "$(DATASET)" || { echo "Usage: make catalog DATASET=/path/to/exercises-dataset"; exit 2; }
 	node tools/build-catalog.mjs "$(DATASET)"
+
+# Deploy only; not part of `check`. Zips land in target/lambda/<bin>/bootstrap.zip.
+lambda: ## Build the arm64 Lambda zips (needs cargo-lambda: pip install cargo-lambda)
+	cargo lambda build --release --arm64 --output-format zip --bin tetsu-lambda
+	cargo lambda build --release --arm64 --output-format zip --bin tetsu-presignup
 
 fmt: ## Format Rust and web code
 	cargo fmt --all

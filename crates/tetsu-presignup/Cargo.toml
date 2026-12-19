@@ -1,0 +1,30 @@
+[package]
+name = "tetsu-presignup"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Cognito pre-sign-up trigger: only allowlisted emails may create an account."
+
+[lints]
+workspace = true
+
+[lib]
+name = "tetsu_presignup"
+path = "src/lib.rs"
+
+[[bin]]
+name = "tetsu-presignup"
+path = "src/main.rs"
+
+[dependencies]
+aws_lambda_events = { version = "1", default-features = false, features = ["cognito"] }
+lambda_runtime = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "json"] }
+
+[dev-dependencies]
+serde_json = "1"

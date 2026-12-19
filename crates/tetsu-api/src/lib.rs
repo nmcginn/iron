@@ -3,6 +3,7 @@
 //! Extract the user, validate via core, load, compute via core, store, respond.
 
 mod auth;
+mod dynamo;
 mod error;
 mod memory;
 mod routes;
@@ -14,6 +15,7 @@ use axum::{Json, Router, extract::State, routing::get};
 use serde::Serialize;
 
 pub use auth::{AuthMode, UserId};
+pub use dynamo::DynamoStore;
 pub use error::ApiError;
 pub use memory::MemoryStore;
 pub use routes::MAX_BODY_BYTES;

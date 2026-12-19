@@ -30,6 +30,10 @@ fn port_from_args() -> anyhow::Result<u16> {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let port = port_from_args()?;
+    // Store errors are logged, never sent to the browser; show them in this terminal.
+    tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::INFO)
+        .init();
     // `web/` is exactly what gets served in production, so no build step sits in between.
     // In-memory and dev-auth: data lives until this process exits, and any
     // `Authorization: Bearer dev:<name>` is that user. Never used in a deploy.
