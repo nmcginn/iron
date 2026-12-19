@@ -43,8 +43,8 @@ resource "aws_apigatewayv2_authorizer" "jwt" {
   identity_sources = ["$request.header.Authorization"]
 
   jwt_configuration {
-    issuer   = var.jwt_issuer
-    audience = var.jwt_audience
+    issuer   = "https://${aws_cognito_user_pool.tetsu.endpoint}"
+    audience = [aws_cognito_user_pool_client.web.id]
   }
 }
 
