@@ -303,7 +303,7 @@ Logic is pure, and I/O lives at the edge (D4).
 - **JS core:** `node --test` in `tests/js/`. Covers workout actions, pre-fill, finish filtering, search ranking, muscle-load aggregation, formatting, `funEquivalent` and backoff schedule.
 - **Boundary and budget tests:**
   - `tests/js/boundary.test.js` greps `web/js/core` for forbidden APIs.
-  - `tests/js/budget.test.js` fails if the JS in `web/js` is over 60 KB, `app.css` is over 15 KB, or `exercises.json` is over 200 KB (uncompressed).
+  - `tests/js/budget.test.js` fails if `app.css` is over 15 KB or `exercises.json` is over 200 KB (uncompressed). App JS has no size cap (D28).
 - **E2E:**
   - Playwright against `tetsu-local` at 380×800 and 1280×800, saving screenshots to `test-results/`.
   - Flows: full workout (start, add, check, finish, summary), and reload mid-workout restoring state.

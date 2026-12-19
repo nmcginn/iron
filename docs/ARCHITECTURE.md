@@ -71,7 +71,7 @@ Run `make check`. The suite needs no credentials and no network. That is a prope
 - **Rust API tests:** handlers through `tower::ServiceExt::oneshot` on `MemoryStore`, covering every status code, user isolation, idempotent PUT, pagination and dev-auth rejection in API Gateway mode.
 - **Rust adapter tests:** DynamoDB item marshalling round trips and conditional-write request building, as pure functions. The pre-sign-up allowlist decision is a pure function too.
 - **JS unit tests (`node --test`):** workout actions, pre-fill, finish filtering, search ranking and speed, muscle load, formatting, backoff, PKCE (RFC 7636 vector), summary view model and `funEquivalent`.
-- **Guard tests:** core boundary grep, size budgets, catalog invariants, infra cost guard (forbidden resource types), and that the service-worker precache list is complete.
+- **Guard tests:** core boundary grep, CSS and catalog size budgets (no JS cap, D28), catalog invariants, infra cost guard (forbidden resource types), and that the service-worker precache list is complete.
 - **E2E (Playwright, 380×800 and 1280×800):** run against `tetsu-local`. Covers the full workout flow, reload restore, flaky-save retry, offline finish, muscle map highlights, summary, history and sign-in. Cognito is stubbed with `page.route`. Screenshots go to `test-results/`.
 - **Infra:** `tofu fmt -check`, `tofu validate`, and `tofu test` with `mock_provider "aws"` asserting free-tier and security properties.
 
