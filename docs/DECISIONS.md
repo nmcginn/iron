@@ -207,3 +207,15 @@ The maintainer answered the open question from the M5–M9 nights: remove the 60
 - **The first apply is two-pass.** The domain lives at a registrar, so nothing can add the validation record, and `aws_acm_certificate_validation` waits for it. M12's runbook applies `-target=aws_acm_certificate.site`, then the record is added, then the full apply.
 - **The bucket has `force_destroy`.** It only holds a copy of `web/`, which every deploy rewrites.
 - **The deploy role's existing grants cover everything created here** (`cognito-idp:*`, `cloudfront:*`, `acm:*`, `tetsu-web-<account>` S3, `lambda:*` on `tetsu-*`), so `infra/bootstrap` is unchanged and need not be re-applied.
+
+### 32. Browser sign-in details (M11)
+
+- **Rules in core, redirects in io.** `core/pkce.js` builds every URL and form body and parses the callback; `core/tokens.js` decides when a token needs refreshing (under 5 minutes left) and `mustSignIn`. `io/auth.js` only redirects, fetches and stores. The S256 challenge is checked against the RFC 7636 Appendix B vector.
+- **`tetsu.auth.v1` holds `{access_token, refresh_token, expires_at_ms}`.** The id token is never kept. Tokens are not user data: unreadable JSON means signed out, and nothing here ever touches `tetsu.active.v1` or `tetsu.pending.v1`.
+- **The verifier and state wait in `localStorage` (`tetsu.auth-flow.v1`), not `sessionStorage`,** so a home-screen app that is restored between leaving for Google and coming back still completes. It is deleted on the first callback, success or not.
+- **Offline is never "signed out".** A refresh that can't reach Cognito (or gets a 5xx) keeps the tokens, and a 401 during it is a retry, not a sign-out. Only a 4xx from the token endpoint drops the tokens. A 401 that survives a successful refresh also drops them (the server will never accept this session), so `#/login` can't loop.
+- **A workout in progress is never bounced to `#/login`.** With one active the app stays put and the pending banner shows a Sign in link; the login screen links back to the workout. With none, a signed-out person goes to `#/login`, and the pending queue is shown there with what will happen to it.
+- **Cognito's `error_description` is shown as it arrived,** prefixed only by "Couldn't sign you in." So the pre-sign-up message ("This Tetsu is invite-only. Ask the owner to add your email.") reaches the person unedited.
+- **Sign out is one tap with no confirmation** (nothing is lost by it) and ends the Cognito session through `/logout`.
+- **Not verifiable without AWS:** that Cognito's token endpoint sends CORS headers to the app origin, and the exact shape of the redirect after a pre-sign-up rejection. Both are on M12's smoke-test list.
+

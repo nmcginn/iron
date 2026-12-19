@@ -14,8 +14,8 @@ If a task is larger than one PR, land the smallest **complete** slice: one the m
 
 Update this at the end of every session.
 
-- Current: M0 to M10 are done. With `make run` a person can start a workout, pick exercises (a front and back muscle map lights up as they are added), log sets, finish and see a summary with records, a comparison to their best and a fun equivalent, with local-first saving and retry. The deployed backend code exists (`tetsu-lambda` on DynamoDB, `tetsu-presignup`) and the infra for all of it now exists in OpenTofu (`infra/bootstrap`; `infra/app` has the table, both Lambdas, the API, the Cognito pool with Google sign-in, and S3, CloudFront and ACM hosting), but none of it is applied or tested against real AWS until M12's first deploy. Not yet: browser sign-in, history, deploy.
-- Next up: M11. M13, M14 and M15 are unblocked too; M12 needs M11.
+- Current: M0 to M11 are done. With `make run` a person can start a workout, pick exercises (a front and back muscle map lights up as they are added), log sets, finish and see a summary with records, a comparison to their best and a fun equivalent, with local-first saving and retry. The deployed backend code exists (`tetsu-lambda` on DynamoDB, `tetsu-presignup`) and the infra for all of it now exists in OpenTofu (`infra/bootstrap`; `infra/app` has the table, both Lambdas, the API, the Cognito pool with Google sign-in, and S3, CloudFront and ACM hosting), but none of it is applied or tested against real AWS until M12's first deploy. Browser sign-in (Google through Cognito, PKCE, refresh, sign out) works in `cognito` mode against stubbed endpoints. Not yet: history, deploy.
+- Next up: M12. M13, M14 and M15 are unblocked too.
 - Open PRs waiting on review: none from the loop.
 - Maintainer to-dos. None of these block the loop until M12's first real deploy; `docs/DEPLOY.md` (written in M12) gives the exact steps:
   - Pick the app's domain name.
@@ -34,37 +34,10 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 
 ## Open
 
-### M11: Browser sign-in
-
-- [ ] **In `cognito` mode the app signs in with Google through Cognito managed login (authorization code + PKCE), keeps tokens fresh, and signs out. `dev` mode is unchanged.**
-  *Needs:* M5.
-
-  **Files:**
-  - `web/js/core/pkce.js` (pure): `codeChallengeFromVerifier(verifierBytes, sha256Fn)` with base64url helpers, plus `authorizeUrl(cfg, {state, challenge})` and `tokenRequestBody(...)`.
-  - `web/js/io/auth.js`:
-    - On load, if `?code=&state=` is present, verify `state`, exchange the code at `https://<cognito_domain>/oauth2/token`, store tokens in `tetsu.auth.v1`, and strip the query with `history.replaceState`.
-    - `getAccessToken()` refreshes via `grant_type=refresh_token` when the token expires within 5 minutes.
-    - `signIn()` sends the user to `/oauth2/authorize?identity_provider=Google&...`.
-    - `signOut()` clears tokens (never the active or pending workout) and sends the user to `/logout`.
-  - `config.js` adds `auth: {mode: "cognito", domain, clientId, redirectUri}`. Deploy writes it in M12.
-  - The `#/login` screen shows a single "Sign in with Google" button. If the server or Cognito returns an invite-only error, show it verbatim.
-  - **A 401 from the API**: try one refresh. If that fails, go to `#/login` and keep the pending queue.
-  - **Offline:** the app never forces sign-in while an active workout exists. Signing in is only needed to sync.
-
-  *Acceptance:*
-  - `node --test` for `pkce.js` uses the RFC 7636 Appendix B test vector, plus URL and body builders that check exact query params.
-  - Playwright in `cognito` mode, with a test `config.js` injected via `page.route` and the Cognito endpoints stubbed via `page.route`:
-    - login redirect carries `code_challenge_method=S256`
-    - callback exchanges the code and strips the query
-    - an expiring token triggers a refresh before an API call
-    - a 401, then a failed refresh, lands on `#/login` with the pending queue intact
-    - a mismatched `state` is rejected with a readable error
-  - `make check` passes.
-
 ### M12: Deploy workflow and runbook
 
 - [ ] **Merging to `master` deploys Tetsu, and `docs/DEPLOY.md` takes the maintainer from an empty AWS account to a working login.**
-  *Needs:* M11. *Note (M9, D27; M10, D31):* `infra/app` has no default for `lambda_api_zip`, `lambda_presignup_zip` or `app_version`'s git SHA; pass them as `TF_VAR_*`. The first apply is two-pass: `aws_acm_certificate_validation.site` blocks until the maintainer adds the `acm_validation_records` at the registrar, so apply `-target=aws_acm_certificate.site` first (D31). `make lambda` writes the zips under `target/lambda/<bin>/bootstrap.zip`. The runbook must also say that if the account already has a GitHub OIDC provider, `infra/bootstrap` needs `tofu import aws_iam_openid_connect_provider.github <arn>` first.
+  *Needs:* M11 (done). *Note (M9, D27; M10, D31):* `infra/app` has no default for `lambda_api_zip`, `lambda_presignup_zip` or `app_version`'s git SHA; pass them as `TF_VAR_*`. The first apply is two-pass: `aws_acm_certificate_validation.site` blocks until the maintainer adds the `acm_validation_records` at the registrar, so apply `-target=aws_acm_certificate.site` first (D31). `make lambda` writes the zips under `target/lambda/<bin>/bootstrap.zip`. The runbook must also say that if the account already has a GitHub OIDC provider, `infra/bootstrap` needs `tofu import aws_iam_openid_connect_provider.github <arn>` first.
 
   **`.github/workflows/deploy.yml`:**
   - Triggers on `workflow_run` of CI completing successfully on `master`, plus `workflow_dispatch`.
@@ -87,7 +60,7 @@ Questions the loop could not answer without guessing at behaviour, architecture 
   4. First apply: `tofu apply -target=aws_acm_certificate.site`, then add the `acm_validation_records` at the registrar and wait for validation.
   5. Full apply via workflow dispatch.
   6. Add a CNAME `domain_name` → `cloudfront_domain` at the registrar.
-  7. Smoke-test checklist: health URL, sign in, a non-allowlisted Google account is rejected, save a workout, reload shows it.
+  7. Smoke-test checklist: health URL, sign in, a non-allowlisted Google account is rejected, save a workout, reload shows it. Also confirm what the stubs in M11's tests assume (D32): Cognito's `/oauth2/token` answers the app's origin with CORS headers, and the invite-only refusal comes back to the app as `?error=…&error_description=…`.
 
   Also a "Costs" section listing each resource and its free-tier status per D8.
 
@@ -177,6 +150,7 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 - **M8: DynamoDB store and Lambda.** `DynamoStore` (transactional commit, pure marshalling and request builders), the `tetsu-lambda` entrypoint, the `tetsu-presignup` allowlist trigger, `make lambda` (D26).
 - **M9: OpenTofu bootstrap, data, compute, API.** `infra/bootstrap` (state bucket, GitHub OIDC deploy role pinned to `master`, permissions boundary) and `infra/app` (provisioned 5/5 table, both arm64 Lambdas, 14-day logs, HTTP API with open health and JWT proxy routes), `tofu test` for both, the `infra-guard` JS test, and `make infra-check` over both stacks (D27).
 - **M10: OpenTofu: Cognito with Google, and hosting.** `infra/app` adds the ESSENTIALS user pool (Google only, pre-sign-up allowlist wired), the `tetsu-web` PKCE client, a private S3 bucket behind CloudFront with `/api/*` uncached to the HTTP API, and a us-east-1 ACM certificate; the authorizer now validates this pool and client (D31).
+- **M11: Browser sign-in.** `core/pkce.js` and `core/tokens.js`, `io/auth.js` (callback, refresh, sign out), a 401 gets one refresh then sign-in with the queue kept, `#/login`, and a workout in progress is never bounced (D32).
 
 ---
 
