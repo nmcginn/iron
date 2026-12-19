@@ -16,6 +16,8 @@ import {
   toggleDone,
   weightStep,
 } from "../core/workout.js";
+import { muscleLoad } from "../core/muscles.js";
+import { createBodyMapPanel } from "./bodymap.js";
 import { btn, h } from "./dom.js";
 
 /** @typedef {import("../core/workout.js").ActiveWorkout} ActiveWorkout */
@@ -35,6 +37,7 @@ export function mountWorkout(root, ctx) {
   /** @type {{weight: HTMLInputElement, reps: HTMLInputElement, check: HTMLButtonElement, remove: HTMLButtonElement, row: HTMLElement}[][]} */
   let rows = [];
   const cards = h("div", { class: "cards" });
+  const map = createBodyMapPanel();
   const error = h("p", { class: "notice notice-error", role: "alert", hidden: true });
   const panel = h("section", { class: "notice", role: "alertdialog", hidden: true });
   const timer = h("span", { class: "timer", "aria-label": "Time since you started" });
@@ -153,6 +156,13 @@ export function mountWorkout(root, ctx) {
     cards.replaceChildren();
     const current = w;
     if (!current) return;
+    // Only structure changes (add, remove, reorder) can change which muscles are worked.
+    map.update(
+      muscleLoad(
+        current.exercises.map((e) => e.exercise_id),
+        ctx.byId,
+      ),
+    );
     if (current.exercises.length === 0) {
       cards.append(h("p", { class: "dim empty" }, "No exercises yet. Add one to start logging."));
     }
@@ -290,6 +300,7 @@ export function mountWorkout(root, ctx) {
   root.replaceChildren(
     h("header", { class: "bar" }, h("h1", null, "Workout"), timer),
     error,
+    map.el,
     cards,
     h("a", { class: "btn btn-secondary btn-block", href: "#/workout/add" }, "Add exercise"),
     h("label", { class: "notes" }, h("span", { class: "dim" }, "Notes"), notes),

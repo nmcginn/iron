@@ -14,8 +14,8 @@ If a task is larger than one PR, land the smallest **complete** slice: one the m
 
 Update this at the end of every session.
 
-- Current: M0 to M5, M8 and M9 are done. With `make run` a person can start a workout, pick exercises, log sets, finish and see it saved, with local-first saving and retry. The deployed backend code exists (`tetsu-lambda` on DynamoDB, `tetsu-presignup`) and the infra for the table, both Lambdas and the API now exists in OpenTofu (`infra/bootstrap`, `infra/app`), but none of it is applied or tested against real AWS until M12's first deploy. Not yet: muscle map, real summary, history, sign-in, Cognito and hosting, deploy.
-- Next up: M6. The JS size cap that held the browser tasks is removed (D28), so M6, M7, M11, M13, M14 and M15 are unblocked. M10 can also start.
+- Current: M0 to M6, M8 and M9 are done. With `make run` a person can start a workout, pick exercises (a front and back muscle map lights up as they are added), log sets, finish and see it saved, with local-first saving and retry. The deployed backend code exists (`tetsu-lambda` on DynamoDB, `tetsu-presignup`) and the infra for the table, both Lambdas and the API now exists in OpenTofu (`infra/bootstrap`, `infra/app`), but none of it is applied or tested against real AWS until M12's first deploy. Not yet: real summary, history, sign-in, Cognito and hosting, deploy.
+- Next up: M7. The JS size cap is removed (D28), so M7, M11, M13 and M14 are unblocked (M15 needs M6, now done, and M8). M10 can also start.
 - Open PRs waiting on review: none from the loop.
 - Maintainer to-dos. None of these block the loop until M12's first real deploy; `docs/DEPLOY.md` (written in M12) gives the exact steps:
   - Pick the app's domain name.
@@ -33,25 +33,6 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 ---
 
 ## Open
-
-### M6: Muscle map
-
-- [ ] **The picker and workout screen show a front and back body map that lights up primary and secondary regions as exercises are added.**
-  *Needs:* M5. *Decided (D28):* there is no JS size cap, so the vendored polygon data and new screens need no room found for them.
-
-  **Files:**
-  - `web/js/ui/body-data.js`: polygon data vendored from `giavinh79/react-body-highlighter` (`src/assets/index.ts`, MIT). It is converted to a plain JS object keyed by **our** region ids per PLAN § Muscle map, `{front: {chest: ["x y x y ..."], ...}, back: {...}, base: {front: [...], back: [...]}}`, with the MIT notice in a header comment. Add the notice to `THIRD_PARTY_NOTICES.md` too.
-  - `web/js/core/muscles.js`: `muscleLoad(exerciseIds, catalogById) -> Map<region, "primary"|"secondary">`.
-  - `web/js/ui/bodymap.js`: `renderBodyMap(container)` builds two inline SVGs (viewBox `0 0 1000 2000`), one `<polygon data-region=…>` per polygon. `updateBodyMap(container, load, previewLoad)` only toggles classes `is-primary`, `is-secondary` and `is-preview`. Colours come from CSS variables.
-  - The picker shows the map for the current workout plus a preview of the focused or hovered result. The workout screen shows a compact map at the top.
-
-  *Acceptance:*
-  - `node --test` for `muscleLoad`: primary beats secondary across exercises; unknown ids are ignored; an empty list gives an empty map; custom-exercise ids are passed through when present in the catalog map.
-  - A unit test asserts every region in `REGIONS` has at least one polygon in `body-data.js` and every key in `body-data.js` is a known region.
-  - Playwright: after adding a chest exercise, `[data-region=chest].is-primary` exists in the front view. After also adding a row exercise, `upper_back` is highlighted in the back view.
-  - Screenshots at both viewports, and both maps fit in 360 px wide.
-  - `updateBodyMap` touches only class attributes. A test asserts the polygon nodes are the same objects before and after an update.
-  - `make check` passes.
 
 ### M7: End-of-workout summary
 
@@ -254,6 +235,7 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 - **M4: Client workout state.** Pure `core/` workout actions, `uuid7`, `search`, `format`, `backoff`, plus the `io/store.js` localStorage adapter with corrupt-data and full-storage handling (D24).
 
 - **M5: Workout UI vertical slice.** Hash router and `main.js` boot, Home/workout/picker/summary-placeholder screens, `io/api.js` + `io/sync.js` (retry queue, 4xx kept as failed), `core/pending.js`, e2e at 380 and 1280 px for flow, pre-fill, reload, 500-then-200 and offline finish (D25).
+- **M6: Muscle map.** Vendored front/back polygons, pure `core/muscles.js` (`muscleLoad`, `describeLoad`), class-toggling `ui/bodymap.js`, shown on the workout screen and in the picker with a hover/focus preview (D29).
 - **M8: DynamoDB store and Lambda.** `DynamoStore` (transactional commit, pure marshalling and request builders), the `tetsu-lambda` entrypoint, the `tetsu-presignup` allowlist trigger, `make lambda` (D26).
 - **M9: OpenTofu bootstrap, data, compute, API.** `infra/bootstrap` (state bucket, GitHub OIDC deploy role pinned to `master`, permissions boundary) and `infra/app` (provisioned 5/5 table, both arm64 Lambdas, 14-day logs, HTTP API with open health and JWT proxy routes), `tofu test` for both, the `infra-guard` JS test, and `make infra-check` over both stacks (D27).
 
