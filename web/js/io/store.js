@@ -28,6 +28,8 @@ export const KEYS = {
  *   A finished workout waiting for a 2xx. `failed` is set on an unrecoverable 4xx (PLAN): the
  *   item stays queued so its data is never dropped.
  * @typedef {{ok: true} | {ok: false, error: {kind: "storage", message: string}}} WriteResult
+ * @typedef {import("../core/workout.js").StatsLike & import("../core/search.js").StatsLike & {workouts?: number}} CachedStats
+ *   what the UI reads from the cached GET /api/stats: pre-fill, Recent, and the Home count
  */
 
 const WRITE_FAILED = {
@@ -204,7 +206,7 @@ export function createStore(storage, log = console) {
       return queued.ok ? api.clearActive() : queued;
     },
 
-    /** @returns {import("../core/workout.js").StatsLike | null} the last GET /api/stats response */
+    /** @returns {CachedStats | null} the last GET /api/stats response */
     loadStats() {
       return /** @type {any} */ (read(KEYS.stats, isStats, null)) ?? null;
     },

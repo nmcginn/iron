@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { nextDelayMs } from "../../web/js/core/backoff.js";
-import { formatDuration, formatVolume, formatWeight } from "../../web/js/core/format.js";
+import {
+  formatClock,
+  formatDuration,
+  formatVolume,
+  formatWeight,
+} from "../../web/js/core/format.js";
 
 test("weights drop a trailing .0 and keep a real tenth", () => {
   assert.equal(formatWeight(102.5), "102.5 lb");
@@ -46,4 +51,13 @@ test("a nonsense attempt count never throws: negative and NaN start over, infini
   assert.equal(nextDelayMs(-3), 2000);
   assert.equal(nextDelayMs(Number.NaN), 2000);
   assert.equal(nextDelayMs(Number.POSITIVE_INFINITY), 60000);
+});
+
+test("the running clock shows minutes and seconds, then hours", () => {
+  assert.equal(formatClock(0), "0:00");
+  assert.equal(formatClock(7), "0:07");
+  assert.equal(formatClock(425), "7:05");
+  assert.equal(formatClock(3599), "59:59");
+  assert.equal(formatClock(3725), "1:02:05");
+  assert.equal(formatClock(-5), "0:00");
 });

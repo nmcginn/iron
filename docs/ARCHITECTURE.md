@@ -2,7 +2,7 @@
 
 ## Shape
 
-*As of M4, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
+*As of M5, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
 
 ```
 Cargo.toml                    workspace (edition 2024, lints, size-optimised release profile)
@@ -28,19 +28,19 @@ crates/
     src/bin/local.rs          serves web/ + /api on :8080, AuthMode::Dev, MemoryStore
   tetsu-presignup/            Cognito pre-sign-up allowlist Lambda (M8)
 web/                          served as-is; no build step
-  index.html                  single page, hash routes
+  index.html                  single page (`<main id="app">`), hash routes
   config.js                   runtime config (dev default; overwritten at deploy)
   manifest.webmanifest, sw.js, icons/   (M14)
   css/app.css                 :root design tokens + all styles
   data/exercises.json         generated catalog, committed (M2)
   data/instructions.json      generated English steps, lazily loaded (M2)
-  js/main.js                  boot + router (M0: sets body[data-ready])
-  js/core/                    pure: workout, search, format, backoff, uuid7 (M4); regions (M2), version; muscles, pkce, fun, summary-view (later)
-  js/io/                      store.js (localStorage adapter, M4); api.js (fetch + auth header), sync.js (pending queue), auth.js (Cognito) (later)
-  js/ui/                      dom.js, home, workout, picker, bodymap, body-data, summary, history, login
+  js/main.js                  boot, `ctx` and the hash router (M5; sets body[data-ready])
+  js/core/                    pure: workout, search, format, backoff, uuid7 (M4); pending (save outcomes, M5); regions (M2), version; muscles, pkce, fun, summary-view (later)
+  js/io/                      store.js (localStorage adapter, M4); api.js (fetch + auth header), sync.js (pending queue + retry), catalog.js (M5); auth.js (Cognito) (later)
+  js/ui/                      dom.js (h, btn), home, workout, picker, pending (banner), summary (placeholder) (M5); bodymap, body-data, history, login (later)
 tests/
   js/                         node --test: core units, boundary, budget, catalog, infra-guard
-  e2e/                        Playwright specs against tetsu-local
+  e2e/                        Playwright specs against tetsu-local; fixtures.js gives each test its own dev user (M5)
 tools/                        build-catalog.mjs + catalog-lib.mjs (M2; `make catalog`), render-icons.mjs, write-config.mjs
 infra/
   bootstrap/                  state bucket + GitHub OIDC deploy role (applied once by hand)
