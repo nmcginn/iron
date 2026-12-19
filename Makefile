@@ -54,8 +54,11 @@ e2e: ## Playwright against tetsu-local
 
 infra-check: ## tofu fmt, validate and test
 	tofu fmt -check -recursive infra
-	tofu -chdir=infra/app init -backend=false -input=false
-	tofu -chdir=infra/app validate
-	tofu -chdir=infra/app test
+	@for dir in infra/bootstrap infra/app; do \
+		echo "== $$dir"; \
+		tofu -chdir=$$dir init -backend=false -input=false && \
+		tofu -chdir=$$dir validate && \
+		tofu -chdir=$$dir test || exit 1; \
+	done
 
 check: fmt-check lint typecheck boundary test doc e2e infra-check ## Everything CI runs
