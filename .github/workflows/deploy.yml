@@ -1,0 +1,154 @@
+name: Deploy
+
+# Merging to master deploys, once CI has passed on that exact commit (workflow_run) and the
+# maintainer has turned automatic deploys on (the AUTO_DEPLOY repository variable). Until then the
+# job is skipped, not failed, so a fresh fork or a half-set-up account stays green.
+# workflow_dispatch is the manual path: the first-pass apply and the first full deploy
+# (docs/DEPLOY.md). Its OIDC token is only accepted for master (infra/bootstrap/deploy.tf).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      first_pass:
+        description: >-
+          First deploy only: create just the certificate and the Cognito domain, print the DNS
+          record and the Google redirect URI, and stop. Leave unticked for a normal deploy.
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write # the OIDC token that assumes the deploy role; no AWS key is stored in GitHub
+  contents: read
+
+# Never cancel a running deploy: a half-applied stack is worse than a queued one.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      vars.AWS_ROLE_ARN != '' && (
+        github.event_name == 'workflow_dispatch' ||
+        (github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.event == 'push' &&
+         vars.AUTO_DEPLOY == 'true')
+      )
+    runs-on: ubuntu-latest
+    # The full apply waits for ACM to see the validation record, which can take a while.
+    timeout-minutes: 90
+    env:
+      AWS_REGION: us-east-1
+      # Deploy exactly the commit CI tested, not whatever master has moved to since.
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      TF_VAR_domain_name: ${{ vars.DOMAIN_NAME }}
+      TF_VAR_google_client_id: ${{ vars.GOOGLE_CLIENT_ID }}
+      TF_VAR_google_client_secret: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      # A JSON list, for example ["a@example.com","b@example.com"].
+      TF_VAR_allowed_emails: ${{ secrets.ALLOWED_EMAILS }}
+      TF_VAR_lambda_api_zip: ${{ github.workspace }}/target/lambda/tetsu-lambda/bootstrap.zip
+      TF_VAR_lambda_presignup_zip: ${{ github.workspace }}/target/lambda/tetsu-presignup/bootstrap.zip
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+
+      # rust-toolchain.toml is picked up by rustup on the runner.
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc }
+
+      - id: tofu-version
+        run: echo "version=$(tr -d '[:space:]' < .opentofu-version)" >> "$GITHUB_OUTPUT"
+      - uses: opentofu/setup-opentofu@v2
+        with:
+          tofu_version: ${{ steps.tofu-version.outputs.version }}
+          tofu_wrapper: false # the wrapper adds lines to stdout, which breaks `tofu output -json`
+
+      - name: Build the Lambda zips
+        run: |
+          pip install cargo-lambda
+          make lambda
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: tofu init
+        working-directory: infra/app
+        env:
+          STATE_BUCKET: ${{ vars.STATE_BUCKET }}
+        run: |
+          tofu init -input=false \
+            -backend-config="bucket=$STATE_BUCKET" \
+            -backend-config="key=app.tfstate" \
+            -backend-config="region=us-east-1"
+
+      # First deploy only. The Google OAuth client needs the Cognito domain, and the certificate
+      # needs a DNS record the maintainer adds by hand, so neither can wait for a full apply.
+      - name: First pass (certificate and Cognito domain only)
+        if: inputs.first_pass
+        working-directory: infra/app
+        env:
+          TF_VAR_app_version: ${{ env.SHA }}
+        run: |
+          tofu apply -auto-approve -input=false \
+            -target=aws_acm_certificate.site \
+            -target=aws_cognito_user_pool_domain.tetsu
+          {
+            echo "## First pass done"
+            echo
+            echo "1. Add these records at your registrar, then wait for the certificate to validate:"
+            echo '```json'
+            tofu output -json acm_validation_records
+            echo '```'
+            echo "2. Add this as an authorised redirect URI on the Google OAuth client:"
+            echo
+            echo "   \`$(tofu output -raw google_redirect_uri)\`"
+            echo
+            echo "Then run this workflow again with first_pass unticked (docs/DEPLOY.md step 5)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Apply
+        if: "!inputs.first_pass"
+        working-directory: infra/app
+        env:
+          TF_VAR_app_version: ${{ env.SHA }}
+        run: tofu apply -auto-approve -input=false
+
+      - name: Write web/config.js from the tofu outputs
+        if: "!inputs.first_pass"
+        run: |
+          tofu -chdir=infra/app output -json > "$RUNNER_TEMP/outputs.json"
+          node tools/write-config.mjs "$RUNNER_TEMP/outputs.json" "$TF_VAR_domain_name" > web/config.js
+
+      # Files are served no-cache and revalidated by ETag (D13), so a new build is live as soon as
+      # the invalidation below finishes.
+      - name: Upload web/
+        if: "!inputs.first_pass"
+        run: |
+          BUCKET="$(tofu -chdir=infra/app output -raw web_bucket)"
+          aws s3 sync web/ "s3://$BUCKET" --delete --cache-control "no-cache"
+
+      - name: Invalidate CloudFront
+        if: "!inputs.first_pass"
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id "$(tofu -chdir=infra/app output -raw distribution_id)" \
+            --paths "/*"
+
+      - name: Say what is left to do by hand
+        if: "!inputs.first_pass"
+        run: |
+          {
+            echo "## Deployed $SHA"
+            echo
+            echo "If \`$TF_VAR_domain_name\` does not load yet, add a CNAME at your registrar:"
+            echo
+            echo "\`$TF_VAR_domain_name\` → \`$(tofu -chdir=infra/app output -raw cloudfront_domain)\`"
+          } >> "$GITHUB_STEP_SUMMARY"

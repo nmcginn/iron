@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { REQUIRED_OUTPUTS } from "../../tools/write-config-lib.mjs";
+
+// The deploy workflow, the runbook and the .tf files each spell the same names. A rename in one
+// that misses the others is only found on the first real deploy, which is the worst time, so
+// these tests find it first.
+
+const read = (/** @type {string} */ p) => readFileSync(p, "utf8");
+const workflow = read(".github/workflows/deploy.yml");
+const runbook = read("docs/DEPLOY.md");
+const appTf = ["variables", "outputs", "hosting", "auth", "data", "compute", "api", "main"]
+  .map((f) => read(`infra/app/${f}.tf`))
+  .join("\n");
+
+/** @param {string} source @param {"variable" | "output"} kind */
+function declared(source, kind) {
+  return [...source.matchAll(new RegExp(`^${kind}\\s+"([a-z0-9_]+)"`, "gm"))].map((m) => m[1]);
+}
+
+const stacks = {
+  "infra/app": { variables: declared(appTf, "variable"), outputs: declared(appTf, "output") },
+  "infra/bootstrap": {
+    variables: declared(read("infra/bootstrap/variables.tf"), "variable"),
+    outputs: declared(read("infra/bootstrap/outputs.tf"), "output"),
+  },
+};
+
+test("the runbook's reference lists every variable and output exactly as the .tf files spell them", () => {
+  const rows = [...runbook.matchAll(/^\| (variable|output) \| `([a-z0-9_]+)` \|/gm)].map(
+    (m) => `${m[1]} ${m[2]}`,
+  );
+  const expected = Object.values(stacks).flatMap((s) => [
+    ...s.variables.map((v) => `variable ${v}`),
+    ...s.outputs.map((o) => `output ${o}`),
+  ]);
+  assert.ok(expected.length >= 15, "the .tf files were not parsed");
+  assert.deepEqual([...rows].sort(), [...expected].sort());
+});
+
+test("every output the runbook tells the maintainer to use is spelled as in outputs.tf", () => {
+  const used = [
+    ...runbook.matchAll(
+      /\b(acm_validation_records|google_redirect_uri|cloudfront_domain|cognito_domain|user_pool_client_id|web_bucket|distribution_id|state_bucket|deploy_role_arn)\b/g,
+    ),
+  ];
+  assert.ok(used.length > 0);
+  const all = new Set(Object.values(stacks).flatMap((s) => s.outputs));
+  for (const [name] of used) assert.ok(all.has(name), `${name} is not an output`);
+});
+
+test("the workflow sets a TF_VAR for every infra/app variable, and only for those", () => {
+  const set = [...workflow.matchAll(/^\s+TF_VAR_([a-z0-9_]+):/gm)].map((m) => m[1]);
+  // app_version is set per step (so it can differ from nothing else); count it once.
+  assert.deepEqual([...new Set(set)].sort(), [...stacks["infra/app"].variables].sort());
+});
+
+test("the workflow reads only outputs that exist, including the ones web/config.js needs", () => {
+  const read = [...workflow.matchAll(/output (?:-raw|-json) ([a-z0-9_]+)/g)].map((m) => m[1]);
+  assert.ok(read.length > 0);
+  for (const name of [...read, ...REQUIRED_OUTPUTS]) {
+    assert.ok(stacks["infra/app"].outputs.includes(name), `${name} is not an output of infra/app`);
+  }
+});
+
+test("the first pass targets resources that exist", () => {
+  const targets = [...workflow.matchAll(/-target=([a-z0-9_]+\.[a-z0-9_]+)/g)].map((m) => m[1]);
+  assert.deepEqual(targets.sort(), [
+    "aws_acm_certificate.site",
+    "aws_cognito_user_pool_domain.tetsu",
+  ]);
+  for (const t of targets) {
+    const [type, name] = t.split(".");
+    assert.match(appTf, new RegExp(`resource "${type}" "${name}"`), `${t} is not declared`);
+  }
+});
+
+test("every repository variable and secret the workflow uses is explained in the runbook", () => {
+  const names = [...workflow.matchAll(/\b(?:vars|secrets)\.([A-Z][A-Z0-9_]+)/g)].map((m) => m[1]);
+  const wanted = [...new Set(names)].filter((n) => n !== "GITHUB_TOKEN");
+  assert.ok(wanted.length >= 7, `expected the full set, found ${wanted}`);
+  for (const name of wanted) {
+    assert.ok(runbook.includes(`\`${name}\``), `docs/DEPLOY.md never mentions ${name}`);
+  }
+});
+
+test("the workflow only deploys master, never a pull request, and never cancels a deploy", () => {
+  assert.doesNotMatch(workflow, /pull_request/);
+  assert.match(workflow, /workflow_run:[\s\S]*?branches: \[master\]/);
+  assert.match(workflow, /id-token: write/);
+  assert.match(workflow, /contents: read/);
+  assert.match(workflow, /concurrency:\s*\n\s+group: deploy\s*\n\s+cancel-in-progress: false/);
+  assert.match(workflow, /workflow_run\.conclusion == 'success'/);
+  assert.match(workflow, /workflow_run\.event == 'push'/);
+});
+
+test("the workflow keeps the guardrails: role from a variable, no long-lived AWS keys, no secret in a script", () => {
+  assert.match(workflow, /role-to-assume: \$\{\{ vars\.AWS_ROLE_ARN \}\}/);
+  assert.doesNotMatch(workflow, /AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY/);
+  // A secret belongs in an `env:` entry, where the runner masks it; inlined into a script it can leak.
+  const uses = workflow.split("\n").filter((line) => line.includes("secrets."));
+  assert.ok(uses.length >= 2);
+  for (const line of uses) assert.match(line, /^\s+[A-Za-z_]+: \$\{\{ secrets\.[A-Z_]+ \}\}$/);
+});
+
+test("deploy order is apply, then config, then sync, then invalidate (D13)", () => {
+  const at = (/** @type {string} */ s) => workflow.indexOf(s);
+  const order = [
+    "make lambda",
+    "tofu apply -auto-approve -input=false\n",
+    "tools/write-config.mjs",
+    'aws s3 sync web/ "s3://$BUCKET" --delete --cache-control "no-cache"',
+    "aws cloudfront create-invalidation",
+  ].map(at);
+  assert.ok(
+    order.every((i) => i >= 0),
+    `a step is missing: ${order}`,
+  );
+  assert.deepEqual(
+    order,
+    [...order].sort((a, b) => a - b),
+  );
+});
+
+test("the runbook covers the traps: the OIDC import, the two-pass first apply, and the D32 assumptions", () => {
+  assert.match(
+    runbook,
+    /tofu -chdir=infra\/bootstrap import aws_iam_openid_connect_provider\.github/,
+  );
+  assert.match(runbook, /first_pass/);
+  assert.match(runbook, /CORS/);
+  assert.match(runbook, /error_description/);
+  assert.match(runbook, /invite-only/);
+  assert.match(runbook, /## Costs/);
+});
