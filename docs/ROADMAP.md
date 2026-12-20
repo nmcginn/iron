@@ -14,15 +14,16 @@ If a task is larger than one PR, land the smallest **complete** slice: one the m
 
 Update this at the end of every session.
 
-- Current: M0 to M11 are done. With `make run` a person can start a workout, pick exercises (a front and back muscle map lights up as they are added), log sets, finish and see a summary with records, a comparison to their best and a fun equivalent, with local-first saving and retry. The deployed backend code exists (`tetsu-lambda` on DynamoDB, `tetsu-presignup`) and the infra for all of it now exists in OpenTofu (`infra/bootstrap`; `infra/app` has the table, both Lambdas, the API, the Cognito pool with Google sign-in, and S3, CloudFront and ACM hosting), but none of it is applied or tested against real AWS until M12's first deploy. Browser sign-in (Google through Cognito, PKCE, refresh, sign out) works in `cognito` mode against stubbed endpoints. Not yet: history, deploy.
-- Next up: M12. M13, M14 and M15 are unblocked too.
+- Current: M0 to M12 are done. With `make run` a person can start a workout, pick exercises (a front and back muscle map lights up as they are added), log sets, finish and see a summary with records, a comparison to their best and a fun equivalent, with local-first saving and retry. The deployed backend code exists (`tetsu-lambda` on DynamoDB, `tetsu-presignup`) and the infra for all of it now exists in OpenTofu (`infra/bootstrap`; `infra/app` has the table, both Lambdas, the API, the Cognito pool with Google sign-in, and S3, CloudFront and ACM hosting), but none of it has been applied or tested against real AWS: that is the maintainer's first deploy. Browser sign-in (Google through Cognito, PKCE, refresh, sign out) works in `cognito` mode against stubbed endpoints. The deploy workflow and runbook (`docs/DEPLOY.md`) exist. Not yet: history.
+- Next up: M13. M14 and M15 are unblocked too.
 - Open PRs waiting on review: none from the loop.
-- Maintainer to-dos. None of these block the loop until M12's first real deploy; `docs/DEPLOY.md` (written in M12) gives the exact steps:
+- Maintainer to-dos. None of these block the loop; `docs/DEPLOY.md` gives the exact steps for the first real deploy:
   - Pick the app's domain name.
   - Create a Google OAuth client.
   - Apply `infra/bootstrap` once with local AWS credentials.
   - Add the GitHub repo variables and secrets M12 lists.
   - Make sure the routine's cloud environment allows `registry.opentofu.org`, which `tofu init` needs.
+  - After the first full deploy, run the smoke test in `docs/DEPLOY.md` step 7 and set `AUTO_DEPLOY=true`. Report anything that differs from D32's assumptions (Cognito CORS, the invite-only redirect).
 
 ## Open questions for the maintainer
 
@@ -33,42 +34,6 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 ---
 
 ## Open
-
-### M12: Deploy workflow and runbook
-
-- [ ] **Merging to `master` deploys Tetsu, and `docs/DEPLOY.md` takes the maintainer from an empty AWS account to a working login.**
-  *Needs:* M11 (done). *Note (M9, D27; M10, D31):* `infra/app` has no default for `lambda_api_zip`, `lambda_presignup_zip` or `app_version`'s git SHA; pass them as `TF_VAR_*`. The first apply is two-pass: `aws_acm_certificate_validation.site` blocks until the maintainer adds the `acm_validation_records` at the registrar, so apply `-target=aws_acm_certificate.site` first (D31). `make lambda` writes the zips under `target/lambda/<bin>/bootstrap.zip`. The runbook must also say that if the account already has a GitHub OIDC provider, `infra/bootstrap` needs `tofu import aws_iam_openid_connect_provider.github <arn>` first.
-
-  **`.github/workflows/deploy.yml`:**
-  - Triggers on `workflow_run` of CI completing successfully on `master`, plus `workflow_dispatch`.
-  - `permissions: id-token: write, contents: read`.
-  - Steps:
-    1. Install the pinned Rust, cargo-lambda (`pip install cargo-lambda`) and OpenTofu.
-    2. `make lambda`.
-    3. `aws-actions/configure-aws-credentials` with `role-to-assume: ${{ vars.AWS_ROLE_ARN }}`.
-    4. `tofu init -backend-config=bucket=${{ vars.STATE_BUCKET }} -backend-config=key=app.tfstate -backend-config=region=us-east-1`.
-    5. `tofu apply -auto-approve` with `TF_VAR_*` from `vars` (domain, Google client id) and `secrets` (Google client secret, allowed emails).
-    6. Generate `web/config.js` from tofu outputs with `tools/write-config.mjs`, which is pure and tested.
-    7. `aws s3 sync web/ s3://<bucket> --delete --cache-control "no-cache"` (D13).
-    8. `aws cloudfront create-invalidation --paths "/*"`.
-  - Concurrency group `deploy`, no cancel.
-
-  **`docs/DEPLOY.md`** is an exact, numbered runbook:
-  1. Apply `infra/bootstrap` locally.
-  2. Set the repo variables and secrets.
-  3. Create the Google OAuth client. The authorised redirect URI is the `google_redirect_uri` output, so the first apply happens before this step. Explain the two-pass ordering.
-  4. First apply: `tofu apply -target=aws_acm_certificate.site`, then add the `acm_validation_records` at the registrar and wait for validation.
-  5. Full apply via workflow dispatch.
-  6. Add a CNAME `domain_name` → `cloudfront_domain` at the registrar.
-  7. Smoke-test checklist: health URL, sign in, a non-allowlisted Google account is rejected, save a workout, reload shows it. Also confirm what the stubs in M11's tests assume (D32): Cognito's `/oauth2/token` answers the app's origin with CORS headers, and the invite-only refusal comes back to the app as `?error=…&error_description=…`.
-
-  Also a "Costs" section listing each resource and its free-tier status per D8.
-
-  *Acceptance:*
-  - `tools/write-config.mjs` is tested with `node --test`: given a fixture outputs JSON it emits a valid ES module, and it fails loudly when a required output is missing.
-  - `actionlint` passes on both workflows. Run it via `npx` or the downloaded binary; if it can't run in the session, say so in the PR.
-  - The runbook names every output and variable exactly as the `.tf` files spell them, checked by a `node --test` that greps both.
-  - `make check` passes.
 
 ### M13: History
 
@@ -151,6 +116,8 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 - **M9: OpenTofu bootstrap, data, compute, API.** `infra/bootstrap` (state bucket, GitHub OIDC deploy role pinned to `master`, permissions boundary) and `infra/app` (provisioned 5/5 table, both arm64 Lambdas, 14-day logs, HTTP API with open health and JWT proxy routes), `tofu test` for both, the `infra-guard` JS test, and `make infra-check` over both stacks (D27).
 - **M10: OpenTofu: Cognito with Google, and hosting.** `infra/app` adds the ESSENTIALS user pool (Google only, pre-sign-up allowlist wired), the `tetsu-web` PKCE client, a private S3 bucket behind CloudFront with `/api/*` uncached to the HTTP API, and a us-east-1 ACM certificate; the authorizer now validates this pool and client (D31).
 - **M11: Browser sign-in.** `core/pkce.js` and `core/tokens.js`, `io/auth.js` (callback, refresh, sign out), a 401 gets one refresh then sign-in with the queue kept, `#/login`, and a workout in progress is never bounced (D32).
+
+- **M12: Deploy workflow and runbook.** `.github/workflows/deploy.yml` (CI-gated on `master`, `first_pass` for the first apply, generated `web/config.js`, S3 sync, invalidation), `docs/DEPLOY.md`, and `tools/write-config*.mjs`, with tests tying the workflow, runbook and `.tf` names together (D33).
 
 ---
 

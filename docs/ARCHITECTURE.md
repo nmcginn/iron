@@ -41,14 +41,15 @@ web/                          served as-is; no build step
   js/io/                      store.js (localStorage adapter, M4; sessionStorage cache of the last summary view, M7); api.js (fetch + auth header), sync.js (pending queue + retry), catalog.js (M5); auth.js (Cognito sign-in, token refresh; M11)
   js/ui/                      dom.js (h, btn), home, workout, picker, pending (banner), summary (M5, full view M7); bodymap, body-data (M6); login (M11); history (later)
 tests/
-  js/                         node --test: core units, boundary, budget, catalog, infra-guard (M9)
+  js/                         node --test: core units, boundary, budget, catalog, infra-guard (M9), deploy and write-config (M12: workflow, runbook and .tf names agree)
   e2e/                        Playwright specs against tetsu-local; fixtures.js gives each test its own dev user (M5)
-tools/                        build-catalog.mjs + catalog-lib.mjs (M2; `make catalog`), render-icons.mjs, write-config.mjs
+tools/                        build-catalog.mjs + catalog-lib.mjs (M2; `make catalog`); write-config.mjs + write-config-lib.mjs (M12; deploy-time web/config.js from tofu outputs); render-icons.mjs (M14)
 infra/
   bootstrap/                  state.tf (bucket), deploy.tf (OIDC provider, tetsu-deploy role, tetsu-app-boundary), tests/ (applied once by hand, local state) (M9)
   app/                        data.tf (table), compute.tf (Lambdas, roles, logs), api.tf (HTTP API) (M9), auth.tf (Cognito pool, Google IdP, web client, domain), hosting.tf (S3, CloudFront, ACM) (M10); tests/*.tftest.hcl
 THIRD_PARTY_NOTICES.md        dataset MIT notice (text data only; never its images/videos)
-docs/                         PLAN, ROADMAP, DECISIONS, ARCHITECTURE, DEPLOY (M12)
+docs/                         PLAN, ROADMAP, DECISIONS, ARCHITECTURE, DEPLOY (M12: runbook from empty account to login)
+.github/workflows/            ci.yml (make check); deploy.yml (M12: CI-gated apply, config, S3 sync, invalidation)
 ```
 
 ## The rule
