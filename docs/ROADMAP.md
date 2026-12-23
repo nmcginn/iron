@@ -18,10 +18,10 @@ Update this at the end of every session.
 - Next up: M13. M14 and M15 are unblocked too.
 - Open PRs waiting on review: none from the loop.
 - Maintainer to-dos. None of these block the loop; `docs/DEPLOY.md` gives the exact steps for the first real deploy:
-  - Pick the app's domain name.
+  - Pick the app's domain name (a subdomain, not a bare apex).
   - Create a Google OAuth client.
   - Apply `infra/bootstrap` once with local AWS credentials.
-  - Add the GitHub repo variables and secrets M12 lists.
+  - Add the GitHub repo variables and secrets `docs/DEPLOY.md` step 2 lists.
   - Make sure the routine's cloud environment allows `registry.opentofu.org`, which `tofu init` needs.
   - After the first full deploy, run the smoke test in `docs/DEPLOY.md` step 7 and set `AUTO_DEPLOY=true`. Report anything that differs from D32's assumptions (Cognito CORS, the invite-only redirect).
 

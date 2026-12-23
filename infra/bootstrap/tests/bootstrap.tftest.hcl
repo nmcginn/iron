@@ -43,8 +43,8 @@ run "deploy_role_trusts_only_master_of_this_repo" {
     error_message = "The deploy role must have exactly one trust statement."
   }
   assert {
-    condition     = jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:nmcginn/iron:ref:refs/heads/master"
-    error_message = "Trust must be pinned to master of this repository, nothing wider."
+    condition     = jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:nmcginn@2986379/iron@1502351334:ref:refs/heads/master"
+    error_message = "Trust must be pinned to master of this repository, in the immutable subject format GitHub sends for it (D34)."
   }
   assert {
     condition     = jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com"
@@ -59,13 +59,23 @@ run "deploy_role_trusts_only_master_of_this_repo" {
 run "a_fork_cannot_borrow_the_deploy_role" {
   command = plan
   variables {
-    github_repo = "someone-else/iron"
+    github_repo = "someone-else@1/iron@2"
   }
 
   assert {
     condition     = !strcontains(aws_iam_role.deploy.assume_role_policy, "nmcginn")
     error_message = "The trusted repository must come only from var.github_repo."
   }
+}
+
+# GitHub never sends the plain form for this repository, so trusting it would only fail later, as an
+# opaque AssumeRoleWithWebIdentity error on the first deploy.
+run "a_repo_without_its_ids_is_refused" {
+  command = plan
+  variables {
+    github_repo = "nmcginn/iron"
+  }
+  expect_failures = [var.github_repo]
 }
 
 run "deploy_policy_cannot_make_an_unbounded_role" {

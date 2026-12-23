@@ -75,6 +75,12 @@ resource "aws_acm_certificate" "site" {
 resource "aws_acm_certificate_validation" "site" {
   region          = "us-east-1"
   certificate_arn = aws_acm_certificate.site.arn
+
+  # The deploy role's credentials last an hour. Waiting longer than that (the default is 75 min)
+  # would leave the apply unable to save its state, orphaning whatever it had just created.
+  timeouts {
+    create = "30m"
+  }
 }
 
 # --- the distribution ----------------------------------------------------------------------

@@ -9,12 +9,34 @@ You need:
 - an AWS account, and credentials on your machine that can create IAM and S3 (step 1 only);
 - OpenTofu at the version in `.opentofu-version`;
 - a domain you control at a registrar. Tetsu uses one name for the app, for example
-  `tetsu.example.com`. Route 53 is not used (it bills monthly), so DNS records are added by hand;
+  `tetsu.example.com`. Route 53 is not used (it bills monthly), so DNS records are added by hand.
+  If the domain has CAA records, one must allow `amazon.com`, or no certificate is issued;
 - a Google account to create the OAuth client.
 
 Why the order below looks odd: the certificate can't be validated until you add a DNS record by
 hand, and the Google OAuth client can't be created until Cognito's domain exists, but a full apply
 needs both. So the first run creates only those two things and stops (`first_pass`).
+
+## Before you start: the AWS account
+
+- Turn on MFA for the root user and don't use root for the steps below.
+- In Billing → Budgets, create a monthly cost budget of $1 that emails you. It is free, and it is
+  the only thing that will tell you if something here costs more than expected.
+- Sign in on your machine as an administrator (IAM Identity Center is best: `aws sso login`) and
+  check that you are in the right account:
+
+  ```sh
+  aws sts get-caller-identity
+  ```
+
+- See whether the account already trusts GitHub. If this lists
+  `token.actions.githubusercontent.com`, do the import in step 1 before the apply:
+
+  ```sh
+  aws iam list-open-id-connect-providers
+  ```
+
+After step 1 you can sign out. Everything later runs in GitHub Actions with short-lived credentials.
 
 ## 1. Apply `infra/bootstrap` locally
 
@@ -37,7 +59,9 @@ tofu -chdir=infra/bootstrap import aws_iam_openid_connect_provider.github \
   arn:aws:iam::<account id>:oidc-provider/token.actions.githubusercontent.com
 ```
 
-`github_repo` defaults to this repository. Only `master` of that repository can assume the role.
+`github_repo` defaults to this repository, written with its numeric ids
+(`owner@owner_id/name@repo_id`) because GitHub puts them in the token AWS checks (D34). Only
+`master` of that repository can assume the role.
 
 ## 2. Set the repository variables and secrets
 
@@ -45,12 +69,15 @@ In GitHub: Settings → Secrets and variables → Actions.
 
 | Kind | Name | Value |
 | --- | --- | --- |
-| Variable | `AWS_ROLE_ARN` | the `deploy_role_arn` output |
-| Variable | `STATE_BUCKET` | the `state_bucket` output |
+| Secret | `AWS_ROLE_ARN` | the `deploy_role_arn` output |
+| Secret | `STATE_BUCKET` | the `state_bucket` output |
 | Variable | `DOMAIN_NAME` | the app's domain, no `https://`, for example `tetsu.example.com` |
 | Variable | `GOOGLE_CLIENT_ID` | `placeholder` for now (step 4 replaces it) |
 | Secret | `GOOGLE_CLIENT_SECRET` | `placeholder` for now (step 4 replaces it) |
 | Secret | `ALLOWED_EMAILS` | a JSON list of the emails allowed to sign in: `["me@example.com","friend@example.com"]` |
+
+The first two are secrets only because they contain the AWS account id, and this repository's run
+logs are public. `DOMAIN_NAME` is a variable, so it **is** visible in those logs.
 
 Do **not** set `AUTO_DEPLOY` yet. An empty or malformed `ALLOWED_EMAILS` locks everyone out by
 design (the pre-sign-up check never fails open).
@@ -63,7 +90,9 @@ the run's summary. It shows:
 - `acm_validation_records`: a name, a type (CNAME) and a value to add at your registrar;
 - `google_redirect_uri`: you need it in the next step.
 
-Add the validation record at your registrar. ACM notices on its own, usually within minutes.
+Add the validation record at your registrar. ACM notices on its own, usually within minutes. Many
+registrars add the domain to the name for you, so enter only the part before it. At Cloudflare,
+set the record to "DNS only".
 
 ## 4. Create the Google OAuth client
 
@@ -82,14 +111,13 @@ applies all of `infra/app`, writes `web/config.js` from the outputs (`cognito_do
 `user_pool_client_id`, with `DOMAIN_NAME` for the redirect URI), syncs `web/` to the bucket
 (`web_bucket`) and invalidates CloudFront (`distribution_id`).
 
-The apply waits until the certificate is validated, so if you were slow with step 3 it simply
-waits (up to 90 minutes before the job times out). If it times out, check the record and run it
-again; nothing is lost.
+The apply waits up to 30 minutes for the certificate to be validated. If it times out, check the
+record from step 3 and run it again; nothing is lost.
 
 ## 6. Point the domain at CloudFront
 
 The run's summary names the target: the `cloudfront_domain` output. At your registrar add a
-`CNAME` from `DOMAIN_NAME` to that value. (Some registrars won't allow a CNAME on a bare apex
+`CNAME` from `DOMAIN_NAME` to that value ("DNS only" at Cloudflare). (Some registrars won't allow a CNAME on a bare apex
 domain. Use a subdomain such as `tetsu.example.com`.) It can take a few minutes to start working.
 
 ## 7. Smoke test
@@ -126,9 +154,9 @@ checks this list against them.
 
 | Kind | Name | Notes |
 | --- | --- | --- |
-| variable | `github_repo` | `owner/name` allowed to deploy; defaults to this repository |
-| output | `state_bucket` | repository variable `STATE_BUCKET` |
-| output | `deploy_role_arn` | repository variable `AWS_ROLE_ARN` |
+| variable | `github_repo` | `owner@owner_id/name@repo_id` allowed to deploy; defaults to this repository |
+| output | `state_bucket` | repository secret `STATE_BUCKET` |
+| output | `deploy_role_arn` | repository secret `AWS_ROLE_ARN` |
 
 `infra/app` (the workflow passes each variable as `TF_VAR_<name>`):
 
@@ -175,8 +203,12 @@ VPC endpoints, provisioned concurrency, KMS keys, Secrets Manager, Route 53 host
 ## If a deploy fails
 
 - **"Credentials could not be loaded" or "Not authorized to perform sts:AssumeRoleWithWebIdentity".**
-  The run wasn't on `master`, or `AWS_ROLE_ARN` is wrong. The role trusts only `master` of this
-  repository, on purpose.
+  The run wasn't on `master`, the `AWS_ROLE_ARN` secret is missing or wrong, or the repository was
+  renamed or transferred, which changes the subject GitHub sends (update `github_repo` and apply
+  `infra/bootstrap` again). The role trusts only `master` of this repository, on purpose.
+- **CloudFront: "Your account must be verified before you can add new CloudFront resources".**
+  AWS does this to some accounts. Open a support case (account and billing, free), then run the
+  deploy again.
 - **The apply fails on the Lambda zip.** The zips are built in the same run by `make lambda`; check
   that step's log first.
 - **`web/config.js` step fails with a missing output.** The apply didn't finish. Run the deploy again.
