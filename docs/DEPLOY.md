@@ -134,7 +134,8 @@ Tick each one on the real site:
 - [ ] Log a workout, finish it, and see the summary.
 - [ ] Finish a second workout: its summary compares against the first, which proves the first one
   was saved on the server and not just on the phone.
-- [ ] Turn off the network, log a set and reload: the set is still there.
+- [ ] Start a workout, turn off the network, log a set, turn the network back on and reload: the set
+  is still there. (Reloading while offline needs the service worker, M14.)
 
 If the last two assumptions turn out to be wrong, note it in a PR comment; the next night's session
 will fix the app.

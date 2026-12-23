@@ -238,3 +238,13 @@ The maintainer answered the open question from the M5–M9 nights: remove the 60
 - **State locking is switched on** (`use_lockfile=true`). D16 assumed it, but S3 locking is opt-in.
 - **`aws-actions/configure-aws-credentials` is v6**, which runs on Node 24.
 - **Checked:** `pip install cargo-lambda && make lambda` builds both arm64 zips on Linux x86-64 (2.9 MB and 0.7 MB). The rest of D33's "not verifiable without AWS" list still stands.
+
+### 35. First real deploy: what it confirmed
+
+The first pass and the full deploy both succeeded on 2026-12-23, and the maintainer ran the smoke test on the real site.
+
+- **D32's assumptions hold.** Sign-in completes in the browser, which it could not if Cognito's token endpoint refused the app's origin. A Google account that is not on the allowlist is refused correctly.
+- **D33's hold too.** A targeted apply does output `acm_validation_records`, and `pip install cargo-lambda` works on the runner.
+- **The public run logs were searched after the deploy:** no AWS account id in any ARN or bucket name, and no email address.
+- **`AUTO_DEPLOY` is on.** Merging to `master` now changes the live site for real users, so "never leave `master` broken" means production.
+- **Not yet reported:** that a second workout compares against the first, and that a set logged offline on the real site survives a reload. Both have e2e tests against the local server.
