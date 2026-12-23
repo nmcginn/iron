@@ -14,16 +14,12 @@ If a task is larger than one PR, land the smallest **complete** slice: one the m
 
 Update this at the end of every session.
 
-- Current: M0 to M12 are done. With `make run` a person can start a workout, pick exercises (a front and back muscle map lights up as they are added), log sets, finish and see a summary with records, a comparison to their best and a fun equivalent, with local-first saving and retry. The deployed backend code exists (`tetsu-lambda` on DynamoDB, `tetsu-presignup`) and the infra for all of it now exists in OpenTofu (`infra/bootstrap`; `infra/app` has the table, both Lambdas, the API, the Cognito pool with Google sign-in, and S3, CloudFront and ACM hosting), but none of it has been applied or tested against real AWS: that is the maintainer's first deploy. Browser sign-in (Google through Cognito, PKCE, refresh, sign out) works in `cognito` mode against stubbed endpoints. The deploy workflow and runbook (`docs/DEPLOY.md`) exist. Not yet: history.
+- Current: M0 to M12 are done. With `make run` a person can start a workout, pick exercises (a front and back muscle map lights up as they are added), log sets, finish and see a summary with records, a comparison to their best and a fun equivalent, with local-first saving and retry. Tetsu is deployed on AWS since 2026-12-23 (D35): the backend (`tetsu-lambda` on DynamoDB, `tetsu-presignup`), Google sign-in through Cognito with the invite-only refusal, and hosting all work on the real site. Every merge to `master` that passes CI now deploys (`AUTO_DEPLOY` is on), so `master` is production. Not yet: history.
 - Next up: M13. M14 and M15 are unblocked too.
 - Open PRs waiting on review: none from the loop.
-- Maintainer to-dos. None of these block the loop; `docs/DEPLOY.md` gives the exact steps for the first real deploy:
-  - Pick the app's domain name (a subdomain, not a bare apex).
-  - Create a Google OAuth client.
-  - Apply `infra/bootstrap` once with local AWS credentials.
-  - Add the GitHub repo variables and secrets `docs/DEPLOY.md` step 2 lists.
+- Maintainer to-dos. None of these block the loop:
+  - Confirm the two smoke-test items not yet reported (`docs/DEPLOY.md` step 7): a second workout's summary compares against the first, and a set logged with the network off survives a reload.
   - Make sure the routine's cloud environment allows `registry.opentofu.org`, which `tofu init` needs.
-  - After the first full deploy, run the smoke test in `docs/DEPLOY.md` step 7 and set `AUTO_DEPLOY=true`. Report anything that differs from D32's assumptions (Cognito CORS, the invite-only redirect).
 
 ## Open questions for the maintainer
 
