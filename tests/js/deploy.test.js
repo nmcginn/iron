@@ -95,13 +95,32 @@ test("the workflow only deploys master, never a pull request, and never cancels 
   assert.match(workflow, /workflow_run\.event == 'push'/);
 });
 
-test("the workflow keeps the guardrails: role from a variable, no long-lived AWS keys, no secret in a script", () => {
-  assert.match(workflow, /role-to-assume: \$\{\{ vars\.AWS_ROLE_ARN \}\}/);
+test("the workflow keeps the guardrails: role from a secret, no long-lived AWS keys, no secret in a script", () => {
+  assert.match(workflow, /DEPLOY_ROLE_ARN: \$\{\{ secrets\.AWS_ROLE_ARN \}\}/);
+  assert.match(workflow, /role-to-assume: \$\{\{ env\.DEPLOY_ROLE_ARN \}\}/);
   assert.doesNotMatch(workflow, /AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY/);
   // A secret belongs in an `env:` entry, where the runner masks it; inlined into a script it can leak.
   const uses = workflow.split("\n").filter((line) => line.includes("secrets."));
   assert.ok(uses.length >= 2);
   for (const line of uses) assert.match(line, /^\s+[A-Za-z_]+: \$\{\{ secrets\.[A-Z_]+ \}\}$/);
+});
+
+test("the public run log never shows the AWS account id", () => {
+  assert.match(workflow, /mask-aws-account-id: true/);
+  // Both values contain the account id, and the runner echoes `vars` in the clear.
+  assert.doesNotMatch(workflow, /vars\.(AWS_ROLE_ARN|STATE_BUCKET)/);
+});
+
+test("the certificate wait ends before the role's one-hour credentials do, so state can be saved", () => {
+  const minutes = read("infra/app/hosting.tf").match(
+    /"aws_acm_certificate_validation" "site" \{[\s\S]*?create = "(\d+)m"/,
+  );
+  assert.ok(minutes, "aws_acm_certificate_validation.site needs an explicit create timeout");
+  assert.ok(Number(minutes[1]) <= 30);
+});
+
+test("the state file is locked during an apply (D16)", () => {
+  assert.match(workflow, /-backend-config="use_lockfile=true"/);
 });
 
 test("deploy order is apply, then config, then sync, then invalidate (D13)", () => {

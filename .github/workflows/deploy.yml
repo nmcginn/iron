@@ -31,17 +31,19 @@ concurrency:
 jobs:
   deploy:
     if: >-
-      vars.AWS_ROLE_ARN != '' && (
-        github.event_name == 'workflow_dispatch' ||
-        (github.event.workflow_run.conclusion == 'success' &&
-         github.event.workflow_run.event == 'push' &&
-         vars.AUTO_DEPLOY == 'true')
-      )
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       vars.AUTO_DEPLOY == 'true')
     runs-on: ubuntu-latest
-    # The full apply waits for ACM to see the validation record, which can take a while.
+    # The full apply waits up to 30 minutes for ACM to see the validation record (hosting.tf).
     timeout-minutes: 90
     env:
       AWS_REGION: us-east-1
+      # Secrets, not variables, because both contain the AWS account id and this repository's run
+      # logs are public. The runner masks secrets; it prints variables as they are.
+      DEPLOY_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      STATE_BUCKET: ${{ secrets.STATE_BUCKET }}
       # Deploy exactly the commit CI tested, not whatever master has moved to since.
       SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
       TF_VAR_domain_name: ${{ vars.DOMAIN_NAME }}
@@ -74,20 +76,20 @@ jobs:
           pip install cargo-lambda
           make lambda
 
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-to-assume: ${{ env.DEPLOY_ROLE_ARN }}
           aws-region: us-east-1
+          mask-aws-account-id: true # tofu prints ARNs, and the log is public
 
       - name: tofu init
         working-directory: infra/app
-        env:
-          STATE_BUCKET: ${{ vars.STATE_BUCKET }}
         run: |
           tofu init -input=false \
             -backend-config="bucket=$STATE_BUCKET" \
             -backend-config="key=app.tfstate" \
-            -backend-config="region=us-east-1"
+            -backend-config="region=us-east-1" \
+            -backend-config="use_lockfile=true"
 
       # First deploy only. The Google OAuth client needs the Cognito domain, and the certificate
       # needs a DNS record the maintainer adds by hand, so neither can wait for a full apply.
