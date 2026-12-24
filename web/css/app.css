@@ -201,8 +201,19 @@ button,
   border-color: var(--accent);
 }
 
+/* Some phones' fonts are wide, and at 320 px the buttons must still share the clock's line. */
+.rest .row {
+  flex-wrap: nowrap;
+}
+
+.rest .btn {
+  padding-inline: var(--space-2);
+  white-space: nowrap;
+}
+
 .rest-clock {
   display: block;
+  white-space: nowrap;
   font-size: 1.5rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;

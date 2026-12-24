@@ -370,13 +370,19 @@ test("the bar and Settings are easy to hit and fit 320 px", async ({ page }, inf
   await page.clock.runFor(90_000 + 599_000); // the longest words the bar ever shows
   await expect(countdown(page)).toHaveText("9:59 ago");
   await noHorizontalScroll(page);
+  const words = await countdown(page).boundingBox();
+  const extend = await bar(page).getByRole("button", { name: "+30 s" }).boundingBox();
+  if (!words || !extend) throw new Error("the bar isn't on screen");
+  expect(words.x + words.width, "the time is clear of the buttons").toBeLessThanOrEqual(extend.x);
   const sizes = await bar(page).evaluate((el) => ({
     heights: [...el.querySelectorAll("button")].map((b) => b.getBoundingClientRect().height),
     tops: new Set([...el.querySelectorAll("button")].map((b) => b.getBoundingClientRect().top))
       .size,
+    widths: [...el.querySelectorAll("button")].map((b) => b.getBoundingClientRect().width),
     font: Number.parseFloat(getComputedStyle(el.querySelector(".rest-clock") ?? el).fontSize),
   }));
   expect(Math.min(...sizes.heights)).toBeGreaterThanOrEqual(48);
+  expect(Math.min(...sizes.widths)).toBeGreaterThanOrEqual(44);
   expect(sizes.tops, "both buttons on one line").toBe(1);
   expect(sizes.font).toBeGreaterThanOrEqual(20);
   await page.screenshot({ path: `test-results/rest-320-${info.project.name}.png` });
