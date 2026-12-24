@@ -381,3 +381,26 @@ test("custom exercises survive a reload, and corrupt settings read as none witho
     assert.equal(store.loadSettings(), null, bad);
   }
 });
+
+test("preferences and the rest being counted round-trip, and the rest can be cleared", () => {
+  const storage = fakeStorage();
+  const store = createStore(storage, quietLog());
+  assert.deepEqual(store.loadPrefs(), { rest_s: 90 });
+  assert.equal(store.loadRest(), null);
+  const rest = { workout_id: "w1", started_at_ms: NOW, rest_s: 60 };
+  assert.deepEqual(store.savePrefs({ rest_s: 60 }), { ok: true });
+  assert.deepEqual(store.saveRest(rest), { ok: true });
+  assert.deepEqual(store.loadPrefs(), { rest_s: 60 });
+  assert.deepEqual(store.loadRest(), rest);
+  assert.deepEqual([...storage.data.keys()].sort(), ["tetsu.prefs.v1", "tetsu.rest.v1"]);
+  assert.deepEqual(store.clearRest(), { ok: true });
+  assert.equal(store.loadRest(), null);
+});
+
+test("corrupt preferences or a corrupt rest give the default, and no copy is kept", () => {
+  const storage = fakeStorage({ [KEYS.prefs]: "{oops", [KEYS.rest]: '{"workout_id":"w1"}' });
+  const store = createStore(storage, quietLog());
+  assert.deepEqual(store.loadPrefs(), { rest_s: 90 });
+  assert.equal(store.loadRest(), null);
+  assert.equal(storage.data.size, 2);
+});
