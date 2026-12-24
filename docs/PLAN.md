@@ -10,14 +10,14 @@ It is in the same family as Liftosaur, but much smaller: no programming language
 
 ## Non-goals
 
-- **Programs and periodisation.** No scripted progressions, no planned weeks. The closest feature is "repeat a past workout".
+- **Programs and periodisation.** No scripted progressions, no planned weeks. The closest features are "repeat a past workout" and routines, which are a name and a list of exercises, with no weights, reps or schedule (§ Routines).
 - **Exercise media.** The dataset's images and GIFs are © Gym visual and are **not** licensed for reuse. The app shows text and its own muscle diagram, never those files.
 - **Cardio, nutrition, bodyweight tracking, wearables, Apple Health or Google Fit.**
 - **Social features:** feeds, friends, profiles, comments, leaderboards. Users' data is fully separate. The one exception is a read-only link to a single workout, which exists only while its owner shares it (§ Sharing, D38).
 - **Native apps.** It is a PWA only.
 - **Languages other than English.**
-- **Titan resistance modes** (eccentric, chains and so on), RPE, warm-up flags and rest timers. All are deliberately deferred (see Ideas in the roadmap).
-- **kg in the MVP.** Weights are stored and shown in pounds. A kg display toggle is a later idea.
+- **Titan resistance modes** (eccentric, chains and so on), RPE and warm-up flags. All are deliberately deferred (see Ideas in the roadmap).
+- **Kilograms in storage or the API.** The app can show and take them (M21), but a stored weight is always pounds.
 - **Scale.** This app is for 2–3 people. Never trade simplicity for scale.
 
 ## Who it's for
@@ -30,7 +30,7 @@ The maintainer and one or two friends, in a home gym, holding a phone in one han
 
 | Route | Screen |
 |---|---|
-| `#/` | Home. Shows **Start workout** (or **Resume workout** if one is in progress), **Repeat a past workout**, the last 3 workouts, and any pending-save banner. |
+| `#/` | Home. Shows **Start workout** (or **Resume workout** if one is in progress), the person's routines (M22), **Repeat a past workout**, the last 3 workouts, links to Progress (M23) and Settings (M19), and any pending-save banner. |
 | `#/workout` | The active workout: exercise cards with set rows, a notes field, an elapsed timer and **Finish**. |
 | `#/workout/add` | Exercise picker: search box, equipment chips, a Recent section, results list, **New exercise**, and a live muscle map of the workout's selected exercises. |
 | `#/workout/add/new`, `#/workout/add/<c_uuid>` | Make an exercise, or change or delete one of your own (M15, § Custom exercises). Both go back to the picker. |
@@ -39,6 +39,10 @@ The maintainer and one or two friends, in a home gym, holding a phone in one han
 | `#/history/<id>` | Workout detail with **Edit**, **Delete**, **Repeat** and **Share** (M17). |
 | `#/history/<id>/edit` | The workout screen, editing that past workout. `…/edit/add` is its exercise picker, and `…/edit/add/new` and `…/edit/add/<c_uuid>` its exercise form. |
 | `#/share/<id>` | One shared workout, read-only, for anyone with the link. The only screen besides `#/login` that works signed out (M17, § Sharing). |
+| `#/settings` | Rest length (M19), pounds or kilograms (M21) and **Export data** (M25). Linked from Home. |
+| `#/routine/<id>` | Make, change or delete a routine (M22, § Routines). `…/add` is its exercise picker, and `…/add/new` and `…/add/<c_uuid>` its exercise form. |
+| `#/progress` | Volume per week, and sets per muscle for one week (M23, § Progress). |
+| `#/progress/<exercise id>` | One exercise over the last year (M24). |
 | `#/login` | Sign-in landing page (Cognito managed login with Google). |
 
 ### Workout behaviour
@@ -62,6 +66,23 @@ The maintainer and one or two friends, in a home gym, holding a phone in one han
 - **Discard** asks for confirmation and deletes the active workout.
 - **Repeat a past workout** starts a new workout with that workout's exercises in the same order, each pre-filled by the normal rule. That means the latest `last_sets`, not the old workout's sets.
 
+### Rest timer (M19)
+
+- **Ticking ✓ starts a countdown** on the workout screen, and ticking another starts it again. It never runs while editing a past workout.
+- **One length for every exercise:** off, 1:00, 1:30 (the default), 2:00, 3:00 or 5:00, chosen in Settings.
+- **The bar at the bottom** shows the time left, **+30 s** and **Skip**. At zero it says the rest is over and for how long, until the next ✓, Skip, or 10 minutes.
+- **At zero the phone vibrates once,** if it can and the app is on screen. iPhones can't do that from a web app. There is no sound, which could interrupt music, and no notification: a web app can't send one on time from a locked phone without a push service.
+- **It is worked out from the clock,** so a locked phone or a reload shows the right time. It is stored apart from the workout, and nothing about it can delay or fail the saving of a set.
+- Unticking a set, Finish and Discard end it.
+
+### Settings (M19)
+
+Preferences belong to the phone, not the account. They are kept in `tetsu.prefs.v1` and never sent to the server. Each field is read on its own, and a missing or unreadable one takes its default, so adding a field needs no new version. They are not in `tetsu.settings.v1`, which despite its name holds custom exercises: a bad preference must not cost anyone an exercise that isn't saved yet.
+
+### Exercise instructions (M20)
+
+A **How to** button in the picker and on the workout card opens an exercise's steps in place, from `data/instructions.json`. The file is fetched on the first tap, and works offline because the installed app saves it. Custom exercises have no steps and no button. Text only: never the dataset's images or videos.
+
 ### Never lose a set: local-first saving
 
 - `localStorage` keys are all versioned. Each is JSON:
@@ -71,6 +92,9 @@ The maintainer and one or two friends, in a home gym, holding a phone in one han
   - `tetsu.stats.v1`: last `GET /api/stats` response.
   - `tetsu.auth.v1`: tokens.
   - `tetsu.settings.v1`: the person's custom exercises, and which of them the server doesn't have yet (M15).
+  - `tetsu.prefs.v1`: `{"rest_s": 90, "unit": "lb"}` (M19, M21). `rest_s` is 0 when off.
+  - `tetsu.rest.v1`: `{"workout_id", "started_at_ms", "rest_s"}`, the rest being counted, or absent (M19).
+  - `tetsu.routines.v1`: `{"routines": [Routine], "unsaved_routine_ids": [string]}` (M22).
 - Saving is `PUT /api/workouts/{id}`, which is idempotent: retrying a save never duplicates a workout.
   - Retries use backoff of 2, 4, 8, 16, 32, then 60 s, capped while the page is open. A retry also fires on the `online` event and on app start.
   - A workout leaves `pending` only after a 2xx.
@@ -78,13 +102,19 @@ The maintainer and one or two friends, in a home gym, holding a phone in one han
 - **401**: start sign-in, keep the queue.
 - **Offline**:
   - The app shell, the exercise catalog and the in-progress workout all work offline once the service worker is installed (M14).
-  - History, the server summary and shared workouts need a network connection.
+  - History, the server summary, Progress, export and shared workouts need a network connection.
   - The summary screen says "Saved offline. Stats will appear when you're back online."
 
 ### Units and numbers
 
 - Weights are pounds, stored as JSON numbers rounded to 0.1 (`weight_lb`). Reps are integers.
 - Display weights without a trailing `.0`: `102.5 lb`, `100 lb`. Display volume with thousands separators: `12,340 lb`.
+- **Kilograms (M21)** are a way of showing pounds, chosen in Settings:
+  - 1 kg = 2.20462262 lb. Weights show to 0.1 kg and volumes to the whole kg. A typed weight is turned into pounds and rounded to 0.1 lb, which always shows as the same 0.1 kg again.
+  - The stepper moves 0.5 kg for cable and 2.5 kg for everything else.
+  - Looking at a weight never changes it. Only typing or stepping does.
+  - The API, storage, exports and link-preview cards stay in pounds.
+  - Accepted: two weights 0.1 lb apart can both read as the same kilograms, so a record can look like a tie.
 - **Volume** = Σ `weight_lb × reps` over kept sets. Zero-weight (bodyweight) sets add 0.
 - **Estimated 1RM (Epley)** = `weight_lb × (1 + reps / 30)`. It is only computed for `1 ≤ reps ≤ 12` and `weight_lb > 0`. At `reps == 1` it equals `weight_lb`. Round to 0.1.
 
@@ -172,6 +202,33 @@ People can make their own exercises and use them everywhere a catalog one works:
 - **The form** takes the muscles on a tappable body: one tap for a main muscle, two for one that also works, three to clear. The same choices are buttons under it, at least 44 px tall, because some muscles on the map are far smaller.
 - **Deleting** asks first and needs the server. Workouts keep their sets, stats and records, and show "Deleted exercise".
 
+### Routines (M22)
+
+A routine is a name and an ordered list of exercises. It holds no sets, weights or schedule: starting one pre-fills each exercise from its last session, exactly as **Repeat** does, so it never goes stale.
+
+- **It has** a name (1–60 characters, on one line) and 1–30 different exercises. Its id is a UUIDv7 made on the phone. Two routines may share a name.
+- **Local-first, by the same rules as custom exercises** (§ Custom exercises), and deleting needs the server for the same reason.
+- **Home lists them** by name under **Start workout**, each with one tap to start and an **Edit** beside it. With a workout in progress, starting one asks before replacing it, as Repeat does.
+- **Make one** with **New routine** on Home, or **Save as routine** on a summary or past workout. Both open the form, which saves nothing until **Save**.
+- **Changing a routine never changes a workout,** and finishing a workout never changes the routine it came from.
+- A deleted custom exercise stays in the routine as "Deleted exercise" until it is removed.
+
+### Progress (M23, M24)
+
+- **The server sends one small point per workout and the phone draws the charts.** Weeks depend on the person's time zone, which the server doesn't know. The numbers in each point come from the same code as records.
+- **It covers the last 52 weeks.** Weeks start on Monday, in the phone's time zone.
+- **Volume per week** is Σ volume of the workouts that started in it, for the last 12 weeks. A week with none is a 0, not a gap.
+- **Sets per muscle** counts each saved set once for every **primary** region of its exercise. Secondary regions don't count, and the screen says so.
+- **One exercise** shows its best estimated 1RM per workout. If no workout in the year has one, it shows the heaviest weight, and if there is none of that either, the most reps.
+- Every chart has the same numbers as text beside or under it. Colour and shape are never the only way to read one.
+
+### Export (M25)
+
+- **JSON** is everything: `{"version": 1, "exported_at", "workouts": [Workout], "custom_exercises": [CustomExercise], "routines": [Routine]}`.
+- **CSV** is one row per set, oldest first, quoted as in RFC 4180: `workout_id, started_at, ended_at, exercise_id, exercise, equipment, set, weight_lb, reps, notes`. Notes repeat on every row of their workout.
+- What is still waiting to save on this phone is included, and replaces the server's copy of the same workout.
+- There is no import.
+
 ### Muscle map
 
 - The source is the polygon data from `giavinh79/react-body-highlighter` (MIT): front and back views in a `0 0 1000 2000` viewBox. It is vendored as a plain JS data module with the licence notice, and the SVG is built at runtime. Neither React nor any npm runtime dependency is used.
@@ -247,6 +304,11 @@ Base path is `/api`, all JSON in snake_case. Every route except `GET /api/health
 | `GET /api/exercises/custom` | → `{"items":[CustomExercise]}` (M15) |
 | `PUT /api/exercises/custom/{id}` | `CustomExercise` → `CustomExercise` as stored (M15). Creates or replaces. `{id}` must equal `body.id`. |
 | `DELETE /api/exercises/custom/{id}` | → 204 (M15). Idempotent. Workouts keep referencing the id, and the UI shows "Deleted exercise". |
+| `GET /api/routines` | → `{"items":[Routine]}` (M22) |
+| `PUT /api/routines/{id}` | `Routine` → `Routine` as stored (M22). Creates or replaces. `{id}` must equal `body.id`. |
+| `DELETE /api/routines/{id}` | → 204 (M22). Idempotent. |
+| `GET /api/progress?since=<RFC 3339>` | → `{"items":[ProgressPoint]}` (M23), oldest first, for workouts with `started_at ≥ since`. `since` is required. |
+| `GET /api/export` | → `{"workouts":[Workout],"custom_exercises":[CustomExercise],"routines":[Routine]}` (M25). `Cache-Control: no-store`. |
 
 **Shapes**:
 
@@ -299,6 +361,16 @@ Base path is `/api`, all JSON in snake_case. Every route except `GET /api/health
   "equipment": "cable",             // cable, bodyweight, dumbbell, barbell, band or kettlebell
   "primary": ["quads"],             // 1+ of the 17 regions
   "secondary": ["glutes"] }         // regions, minus primary
+
+// Routine (M22)
+{ "id": "0193d2c4-...",             // UUIDv7, client-generated
+  "name": "Push day",               // 1–60 chars, whitespace collapsed
+  "exercise_ids": ["0007"] }        // 1–30, unique, in order; 4 digits or c_<uuid>
+
+// ProgressPoint (M23): null means the same as in Stats, no set that counts
+{ "started_at": "2026-12-18T17:00:00Z", "volume_lb": 12340,
+  "exercises": [ { "exercise_id": "0007", "set_count": 3, "heaviest_lb": 30 | null,
+                   "best_e1rm_lb": 40 | null, "most_reps": 20 | null } ] }
 ```
 
 **Auth**:
@@ -315,6 +387,7 @@ Base path is `/api`, all JSON in snake_case. Every route except `GET /api/health
 | `USER#<sub>` | `WORKOUT#<id>` | `workout` (JSON string), `summary` (JSON string), `started_at`, `volume_lb`, `set_count`, `exercise_ids` (list) |
 | `USER#<sub>` | `STATS` | `stats` (JSON string), `version` (number, used for optimistic locking with a conditional put) |
 | `USER#<sub>` | `CUSTOMEX#<id>` | `exercise` (JSON string) (M15) |
+| `USER#<sub>` | `ROUTINE#<id>` | `routine` (JSON string) (M22) |
 | `SHARE#<workout id>` | `SHARE` | `owner` (the `sub` of the user who shared it) (M17) |
 
 - UUIDv7 ids sort by creation time, so listing is a `Query` with `ScanIndexForward=false` and `begins_with(sk, "WORKOUT#")`.
@@ -328,10 +401,13 @@ Base path is `/api`, all JSON in snake_case. Every route except `GET /api/health
   - `GET /api/shared/{id}` reads the share item, then the workout. That is **two single-item reads**, a deliberate exception to the one-query rule (D38). Both are eventually consistent, which halves what a stranger's request costs. A workout with custom exercises in it adds a third, a `BatchGetItem` of just those (M15).
   - `GET /s/{id}` and its `card.png` make the same reads (D41).
   - Deleting a workout leaves its share item behind. It points at nothing, so the link is a 404.
+- **Progress** (M23) is one `Query` over a year of `WORKOUT#` keys, eventually consistent. At three workouts a week and 2–3 KB each that is about 50 RCU, which comes out of the table's saved-up burst (up to 1,500). So the phone keeps the reply rather than asking on every screen.
+- **Export** (M25) is one `Query` on `pk` alone. It reads everything the person has and is only ever run by hand.
 
 ### Look and feel
 
-- Dark theme by default, steel greys with one hot accent (molten orange). All colours, spacing and radii are CSS custom properties in `web/css/app.css`'s `:root`. No literal colours anywhere else.
+- Dark theme, steel greys with one hot accent (molten orange). All colours, spacing and radii are CSS custom properties in `web/css/app.css`'s `:root`. No literal colours anywhere else.
+- A light theme follows the phone's setting (M26). It overrides colour tokens and nothing else, and there is no switch in the app. Text reaches 4.5:1 in both. The installed app's splash screen and the link-preview card stay dark.
 - Mobile first: designed at 380 px wide, and it must also look intentional at 1280 px (centred column, max-width 560 px). No horizontal scrolling at 320 px.
 - Touch targets are at least 44×44 CSS px. Steppers and ✓ are at least 48 px tall. Number text is at least 20 px.
 - System font stack. No web fonts, so first paint never waits on a font.
@@ -392,6 +468,8 @@ Logic is pure, and I/O lives at the edge (D4).
 - **Dataset quality.** Muscle vocabulary or names may surprise us. M2's fail-on-unknown-term rule and the at-least-one-primary-region rule catch this at build time.
 - **Service worker staleness.** A bad cache strategy can pin users to an old app. M14 uses network-first for HTML and config, plus a versioned cache name. Everything is served with `Cache-Control: no-cache` and revalidated by ETag (D13).
 - **OpenTofu providers in cloud sessions.** `tofu init` needs `registry.opentofu.org`. If the session's network blocks it, `make check` fails at the infra step. The routine's environment must allow it.
+- **CSS budget.** M19 to M26 share about 3.6 KB of what is left under the 15 KB cap. Raising it is the maintainer's call.
+- **Saving a file from an installed iPhone app (M25)** can't be tested here, and has long been the least reliable part of web apps on iOS. The maintainer checks it after the deploy.
 - **Executor capacity.** Tasks are written for a smaller model. If a night's PR shows the task was under-specified, tighten the task text rather than letting the agent guess.
 
 ## Milestones
@@ -417,3 +495,11 @@ The task-level breakdown, with Needs and acceptance criteria, is in `docs/ROADMA
 - **M17**: Share a workout by public link.
 - **M18**: Link previews for shared workouts.
 - **M15**: Custom exercises (after M17, D38).
+- **M19**: Rest timer, and a Settings screen.
+- **M20**: Exercise instructions.
+- **M21**: Show weights in kilograms.
+- **M22**: Named routines.
+- **M23**: Progress: weekly volume and sets per muscle.
+- **M24**: Progress for one exercise.
+- **M25**: Export as JSON or CSV.
+- **M26**: Light theme.

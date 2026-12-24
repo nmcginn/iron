@@ -50,8 +50,6 @@ It's enforced:
 - `make catalog DATASET=/path/to/exercises-dataset`: regenerate `web/data/` from a local clone of the dataset
 - `make lambda`: build Lambda zips with cargo-lambda (deploy only, not part of `check`)
 
-Until milestone M0 lands, these commands do not exist yet. Creating them is M0's job.
-
 ## Testing standards
 
 - Every bug fix starts with a failing test.

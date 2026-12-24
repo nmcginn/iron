@@ -80,7 +80,7 @@ The maintainer chose the four records: heaviest, Epley e1RM, per-exercise sessio
 
 ### 15. In MVP: notes, history with edit and delete, and "repeat a past workout"; not in MVP: modes, RPE, warm-ups, rest timer, templates
 
-The maintainer chose this split. "Repeat a past workout" covers most of what templates would and costs almost nothing. The deferred items are in the roadmap's Ideas.
+The maintainer chose this split. "Repeat a past workout" covers most of what templates would and costs almost nothing. The deferred items are in the roadmap's Ideas. *(Rest timer and templates scheduled by D43.)*
 
 ### 16. Deploy from GitHub Actions via OIDC on merge to `master`
 
@@ -321,3 +321,17 @@ The maintainer asked for previews and chose the muscle map from five mocked-up d
 - **A shared workout's own exercises are never added to the visitor's.** They live only on that screen.
 - **Accepted: the open routes can now pass 5 RCU.** Each custom exercise in a shared workout costs half a unit more per view, so a workout with two of them costs 2, and 8 a second at the full 4 requests. Only a flood on such a link gets there, and a throttled save stays on the phone and retries. A `Query` over all of the owner's exercises would usually cost less for two or more, but the roadmap asked for `BatchGetItem`, which never reads the ones that aren't shared.
 - **Accepted: "Deleted exercise" can flash on a new phone,** until the list arrives a moment after the workout.
+
+### 43. What comes after the MVP (M19 to M26)
+
+With the MVP live, the maintainer picked seven features on 2026-12-24: rest timer, exercise instructions, kg display, named routines, progress charts, data export and a light theme. Gym-floor features go first. Weight suggestions, warm-up sets, Titan modes and Sign in with Apple were offered and stay in Ideas.
+
+The details below are *planning defaults*: chosen while writing the tasks, without asking. The maintainer may overrule any of them before its task is built.
+
+- **Rest is on by default, at 1:30, with one length for every exercise.** Per-exercise lengths would need a setting on every card. No sound and no notification (PLAN § Rest timer says why).
+- **Preferences stay on the phone.** Syncing them would need a new item and rules for conflicts, to save one or two taps on a new phone.
+- **Kilogram steps are 0.5 for cable and 2.5 for the rest.** The Titan's own step in kilograms hasn't been checked.
+- **Routines hold exercises only, no target sets or weights.** Targets would be the start of programs, which PLAN rules out, and the last session's sets are already the target.
+- **Sets per muscle count main muscles only.** Counting secondary ones as a half is common, but gives numbers like 7.5 that nobody can check against what they did.
+- **Charts are worked out on the phone from one point per workout.** The server doesn't know the time zone, so it can't say which week a Sunday-night workout belongs to.
+- **Light theme has no switch.** It follows the phone, and comes last so that it is checked against every screen once.
