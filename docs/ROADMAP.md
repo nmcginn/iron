@@ -15,7 +15,7 @@ If a task is larger than one PR, land the smallest **complete** slice: one the m
 Update this at the end of every session.
 
 - Current: the MVP is done and live. M0 to M18 have merged, and every merge to `master` that passes CI deploys (`AUTO_DEPLOY` is on), so `master` is production. A person can log a workout with or without a signal, see a summary with records and a muscle map, make their own exercises, go back over past workouts, and share one by a public link.
-- Next up: M19 (rest timer and Settings), then M20 to M26 in order. The maintainer chose these seven features on 2026-12-24 (D43).
+- Next up: M20 to M26 in order, skipping any that already have an open pull request. The maintainer chose these features on 2026-12-24 (D43).
 - Waiting on review: none from the loop.
 - Maintainer to-dos. None of these block the loop. M15 to M18 are deployed, so all of them can be done now:
   - Confirm the two smoke-test items not yet reported (`docs/DEPLOY.md` step 7): a second workout's summary compares against the first, and a set logged with the network off survives a reload.
