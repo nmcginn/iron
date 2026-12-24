@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mayOfferUpdate } from "../../web/js/core/updates.js";
+import { mayOfferUpdate, maySaveOffline } from "../../web/js/core/updates.js";
 import { createUpdates } from "../../web/js/io/updates.js";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -22,6 +22,14 @@ test("an update is never offered while a workout is in progress, on any screen",
 test("an update is never offered while a past workout is being edited", () => {
   for (const path of ["/history/abc/edit", "/history/abc/edit/add"]) {
     assert.equal(mayOfferUpdate({ updateReady: true, hasActiveWorkout: false, path }), false, path);
+  }
+});
+
+test("a signed-out visitor to a shared link doesn't get the app installed on their device", () => {
+  assert.equal(maySaveOffline({ hasAccess: false, path: "/share/abc" }), false);
+  assert.equal(maySaveOffline({ hasAccess: true, path: "/share/abc" }), true);
+  for (const path of ["/", "/login", "/workout"]) {
+    assert.equal(maySaveOffline({ hasAccess: false, path }), true, path);
   }
 });
 

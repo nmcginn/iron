@@ -428,3 +428,66 @@ test("dev_mode_still_sends_the_dev_bearer_and_never_refreshes", async () => {
   assert.deepEqual(sent, ["Bearer dev:me"]);
   assert.equal(s.calls.length, 0);
 });
+
+test("opening_a_shared_workout_never_sends_reads_or_changes_the_sign_in", async () => {
+  for (const [status, ok] of /** @type {[number | null, boolean][]} */ ([
+    [200, true],
+    [401, false],
+    [404, false],
+    [500, false],
+    [null, false],
+  ])) {
+    /** @type {{url: string, init: RequestInit | undefined}[]} */
+    const sent = [];
+    /** @type {typeof fetch} */
+    const fetchFn = async (url, init) => {
+      sent.push({ url: String(url), init });
+      if (status === null) throw new TypeError("Failed to fetch");
+      return /** @type {Response} */ (
+        /** @type {unknown} */ ({ status, json: async () => ({ error: "x" }) })
+      );
+    };
+    const touched = () => assert.fail("the public page used the session");
+    const auth = { getAccessToken: touched, refresh: touched, invalidate: touched };
+    for (const config of [CONFIG, { apiBase: "/api", auth: { mode: "dev", user: "dev:me" } }]) {
+      const res = await createApi({ fetch: fetchFn, config, auth }).getShared("a/b");
+      assert.equal(res.ok, ok, `${status}`);
+      if (!res.ok) assert.equal(res.error.status, status);
+    }
+    assert.deepEqual(
+      sent.map((s) => s.url),
+      ["/api/shared/a%2Fb", "/api/shared/a%2Fb"],
+      "asked once each, with no retry behind the visitor's back",
+    );
+    for (const { init } of sent) assert.equal(bearerOf(init), undefined);
+  }
+});
+
+test("turning_a_link_on_and_off_is_a_signed_in_put_and_delete_with_no_body", async () => {
+  const s = setup();
+  signedInState(s, 3_600_000);
+  /** @type {unknown[]} */
+  const sent = [];
+  /** @type {typeof fetch} */
+  const fetchFn = async (url, init) => {
+    sent.push([init?.method, url, bearerOf(init), init?.body]);
+    return /** @type {Response} */ (/** @type {unknown} */ ({ status: 204 }));
+  };
+  const api = createApi({ fetch: fetchFn, config: CONFIG, auth: s.auth });
+  assert.equal((await api.shareWorkout("w1")).ok, true);
+  assert.equal((await api.unshareWorkout("w1")).ok, true);
+  assert.deepEqual(sent, [
+    ["PUT", "/api/workouts/w1/share", "Bearer old-access", undefined],
+    ["DELETE", "/api/workouts/w1/share", "Bearer old-access", undefined],
+  ]);
+});
+
+test("dev_mode_counts_as_having_access_though_it_holds_no_tokens", () => {
+  const s = setup();
+  assert.equal(s.auth.hasAccess(), false);
+  signedInState(s, 3_600_000);
+  assert.equal(s.auth.hasAccess(), true);
+  const dev = createAuth({ config: { auth: { mode: "dev" } }, storage: memoryStorage() });
+  assert.equal(dev.isSignedIn(), false);
+  assert.equal(dev.hasAccess(), true);
+});

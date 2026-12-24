@@ -273,3 +273,25 @@ test("the local dev copy has no service worker, so an edited file shows on the n
   await page.reload();
   await expect.poll(registered).toBe(0);
 });
+
+test("a signed-out visitor to a shared link gets no service worker; on any other page they do", async ({
+  page,
+}) => {
+  await page.route("**/config.js", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: 'export default { apiBase: "/api", auth: { mode: "cognito", domain: "auth.test.example.com", clientId: "c", redirectUri: "http://127.0.0.1/" } };',
+    }),
+  );
+  const registered = () =>
+    page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length);
+  await page.goto("/#/share/0193d2c4-7a10-7000-8000-000000000999");
+  await expect(page.getByText("This link doesn't work.")).toBeVisible();
+  await page.waitForTimeout(500); // registering would have happened by now
+  expect(await registered()).toBe(0);
+  expect(await cacheNames(page)).toEqual([]);
+
+  await page.goto("/?again#/login");
+  await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
+  await expect.poll(registered).toBe(1);
+});

@@ -181,12 +181,16 @@ run "api_role_may_touch_only_the_tetsu_table_items" {
   }
 }
 
-run "health_is_open_and_everything_else_needs_a_token" {
+run "health_and_shared_are_open_and_everything_else_needs_a_token" {
   command = plan
 
   assert {
     condition     = aws_apigatewayv2_route.health.route_key == "GET /api/health" && aws_apigatewayv2_route.health.authorization_type == "NONE"
     error_message = "GET /api/health must be unauthenticated."
+  }
+  assert {
+    condition     = aws_apigatewayv2_route.shared.route_key == "GET /api/shared/{id}" && aws_apigatewayv2_route.shared.authorization_type == "NONE"
+    error_message = "A shared workout opens without a token, and the open route is GET only (D38)."
   }
   assert {
     condition     = aws_apigatewayv2_route.proxy.route_key == "ANY /api/{proxy+}" && aws_apigatewayv2_route.proxy.authorization_type == "JWT"
@@ -216,6 +220,14 @@ run "api_is_throttled_and_uses_payload_format_2" {
   assert {
     condition     = aws_apigatewayv2_stage.default.default_route_settings[0].throttling_burst_limit == 20 && aws_apigatewayv2_stage.default.default_route_settings[0].throttling_rate_limit == 10
     error_message = "Throttling is 10 rps steady, 20 burst."
+  }
+  assert {
+    condition = (
+      one(aws_apigatewayv2_stage.default.route_settings).route_key == "GET /api/shared/{id}" &&
+      one(aws_apigatewayv2_stage.default.route_settings).throttling_rate_limit == 2 &&
+      one(aws_apigatewayv2_stage.default.route_settings).throttling_burst_limit == 10
+    )
+    error_message = "The public route is held to 2 rps, 10 burst, so strangers can't use up the capacity saves need (D38)."
   }
   assert {
     condition     = aws_apigatewayv2_integration.api.payload_format_version == "2.0" && aws_apigatewayv2_integration.api.integration_type == "AWS_PROXY"

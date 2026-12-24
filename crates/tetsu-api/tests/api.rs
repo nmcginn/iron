@@ -66,6 +66,7 @@ fn workout_with(exercise: &str, n: u128, day: u8, sets: &[(f64, u32)]) -> Value 
 
 struct Reply {
     status: StatusCode,
+    cache_control: Option<String>,
     text: String,
 }
 
@@ -91,11 +92,19 @@ async fn call(
         req = req.header("content-type", "application/json");
     }
     let req = req.body(body.map_or_else(Body::empty, Body::from)).unwrap();
-    let res = app.clone().oneshot(req).await.unwrap();
+    reply(app.clone().oneshot(req).await.unwrap()).await
+}
+
+async fn reply(res: axum::response::Response) -> Reply {
     let status = res.status();
+    let cache_control = res
+        .headers()
+        .get("cache-control")
+        .map(|v| v.to_str().unwrap().to_owned());
     let bytes = res.into_body().collect().await.unwrap().to_bytes();
     Reply {
         status,
+        cache_control,
         text: String::from_utf8(bytes.to_vec()).unwrap(),
     }
 }
@@ -131,6 +140,24 @@ impl Api {
     async fn delete(&self, n: u128) -> Reply {
         self.delete_as(ME, n).await
     }
+    async fn share_as(&self, auth: &str, n: u128) -> Reply {
+        let uri = format!("/api/workouts/{}/share", id(n));
+        call(&self.app, Method::PUT, &uri, Some(auth), None).await
+    }
+    async fn unshare_as(&self, auth: &str, n: u128) -> Reply {
+        let uri = format!("/api/workouts/{}/share", id(n));
+        call(&self.app, Method::DELETE, &uri, Some(auth), None).await
+    }
+    /// What a stranger gets: no `Authorization` header at all.
+    async fn visit(&self, raw_id: &str) -> Reply {
+        let uri = format!("/api/shared/{raw_id}");
+        call(&self.app, Method::GET, &uri, None, None).await
+    }
+    /// Does the owner's own copy say the link is on?
+    async fn says_shared(&self, auth: &str, n: u128) -> Value {
+        let uri = format!("/api/workouts/{}", id(n));
+        self.get_as(auth, &uri).await.json()["shared"].clone()
+    }
 }
 
 // ---------- health and routing ----------
@@ -153,7 +180,7 @@ async fn unknown_api_route_is_404() {
 // ---------- auth ----------
 
 #[tokio::test]
-async fn every_route_but_health_needs_a_user() {
+async fn every_route_but_health_and_shared_needs_a_user() {
     let api = api();
     let a_workout = workout(1, 1, &[(100.0, 10)]).to_string();
     let a_path = format!("/api/workouts/{}", id(1));
@@ -162,7 +189,9 @@ async fn every_route_but_health_needs_a_user() {
         (Method::GET, "/api/workouts".to_owned(), None),
         (Method::GET, a_path.clone(), None),
         (Method::PUT, a_path.clone(), Some(a_workout)),
-        (Method::DELETE, a_path, None),
+        (Method::DELETE, a_path.clone(), None),
+        (Method::PUT, format!("{a_path}/share"), None),
+        (Method::DELETE, format!("{a_path}/share"), None),
     ];
     for (method, uri, body) in cases {
         for auth in [
@@ -181,6 +210,31 @@ async fn every_route_but_health_needs_a_user() {
         0,
         "an unauthenticated PUT must not write"
     );
+    assert_eq!(api.store.share_count().await, 0);
+}
+
+#[tokio::test]
+async fn a_shared_link_opens_in_both_auth_modes_with_no_user_or_a_useless_one() {
+    for (api, owner) in [(api(), "dev:me"), (gateway_api(), "abc-123")] {
+        let stored: StoredWorkout = {
+            let w: Workout = serde_json::from_value(workout(1, 1, &[(100.0, 10)])).unwrap();
+            let summary = tetsu_core::summarize(&w, &Stats::default());
+            StoredWorkout {
+                workout: w,
+                summary,
+            }
+        };
+        api.store
+            .commit(owner, Change::Put(&stored), &Stats::default(), 0)
+            .await
+            .unwrap();
+        api.store.put_share(owner, id(1)).await.unwrap();
+        for auth in [None, Some("Bearer expired"), Some("Bearer dev:other")] {
+            let uri = format!("/api/shared/{}", id(1));
+            let res = call(&api.app, Method::GET, &uri, auth, None).await;
+            assert_eq!(res.status, 200, "{owner} with {auth:?}: {}", res.text);
+        }
+    }
 }
 
 fn gateway_api() -> Api {
@@ -219,13 +273,7 @@ async fn gateway_get(
     if let Some(ctx) = ctx {
         req.extensions_mut().insert(ctx);
     }
-    let res = api.app.clone().oneshot(req).await.unwrap();
-    let status = res.status();
-    let bytes = res.into_body().collect().await.unwrap().to_bytes();
-    Reply {
-        status,
-        text: String::from_utf8(bytes.to_vec()).unwrap(),
-    }
+    reply(api.app.clone().oneshot(req).await.unwrap()).await
 }
 
 #[tokio::test]
@@ -312,7 +360,11 @@ async fn put_then_get_round_trips_the_workout_and_its_summary() {
     assert_eq!(put.status, 200, "{}", put.text);
     let got = api.get(&format!("/api/workouts/{}", id(1))).await;
     assert_eq!(got.status, 200);
-    assert_eq!(got.json(), put.json());
+    assert_eq!(got.json()["workout"], put.json()["workout"]);
+    assert_eq!(got.json()["summary"], put.json()["summary"]);
+    // Only the GET says whether the link is on (PLAN § API).
+    assert_eq!(got.json()["shared"], false);
+    assert_eq!(put.json().get("shared"), None);
     // JSON `100` and `100.0` are different `Value`s, so compare the numbers, not the text.
     let sets = |v: &Value| -> Vec<(f64, u64)> {
         v["exercises"][0]["sets"]
@@ -717,6 +769,171 @@ async fn two_users_can_save_a_workout_with_the_same_id_independently() {
     assert_eq!(mine["workout"]["exercises"][0]["sets"][0]["weight_lb"], 100);
 }
 
+// ---------- sharing ----------
+
+#[tokio::test]
+async fn sharing_and_unsharing_are_idempotent_and_the_owner_is_told_which_it_is() {
+    let api = api();
+    api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    assert_eq!(api.says_shared(ME, 1).await, false);
+
+    for _ in 0..2 {
+        let res = api.share_as(ME, 1).await;
+        assert_eq!(res.status, 204, "{}", res.text);
+        assert!(res.text.is_empty());
+        assert_eq!(api.store.share_count().await, 1);
+        assert_eq!(api.says_shared(ME, 1).await, true);
+        assert_eq!(api.visit(&id(1).to_string()).await.status, 200);
+    }
+    for _ in 0..2 {
+        assert_eq!(api.unshare_as(ME, 1).await.status, 204);
+        assert_eq!(api.store.share_count().await, 0);
+        assert_eq!(api.says_shared(ME, 1).await, false);
+        assert_eq!(api.visit(&id(1).to_string()).await.status, 404);
+    }
+    // Sharing again brings back the same link.
+    assert_eq!(api.share_as(ME, 1).await.status, 204);
+    assert_eq!(api.visit(&id(1).to_string()).await.status, 200);
+}
+
+#[tokio::test]
+async fn a_visitor_sees_the_start_time_and_summary_and_nothing_else() {
+    let api = api();
+    api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    let mut w = workout(2, 2, &[(110.0, 10)]);
+    w["notes"] = json!("zebra-notes: left knee sore");
+    let saved = api.put(&w).await.json();
+    api.share_as(ME, 2).await;
+
+    let res = api.visit(&id(2).to_string()).await;
+    assert_eq!(res.status, 200);
+    let body = res.json();
+    let mut keys: Vec<&String> = body.as_object().unwrap().keys().collect();
+    keys.sort();
+    assert_eq!(keys, ["started_at", "summary"]);
+    assert_eq!(body["started_at"], "2026-12-02T17:00:00Z");
+    // The same numbers the owner sees: 110 x 10 against a best of 100 x 10.
+    assert_eq!(body["summary"], saved["summary"]);
+    assert_eq!(body["summary"]["volume_lb"], 1100);
+    assert_eq!(body["summary"]["previous_best_volume_lb"], 1000);
+    for private in ["zebra", "notes", "dev:me", "owner", "ended_at", "\"sets\""] {
+        assert!(!res.text.contains(private), "{private} in {}", res.text);
+    }
+}
+
+#[tokio::test]
+async fn an_edit_shows_up_in_the_shared_page() {
+    let api = api();
+    api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    api.share_as(ME, 1).await;
+    api.put(&workout(1, 1, &[(120.0, 10)])).await;
+    let shared = api.visit(&id(1).to_string()).await.json();
+    assert_eq!(shared["summary"]["volume_lb"], 1200);
+    assert_eq!(api.says_shared(ME, 1).await, true, "an edit keeps the link");
+}
+
+#[tokio::test]
+async fn another_user_cannot_share_unshare_or_learn_anything_about_your_workout() {
+    let api = api();
+    api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    // Theirs to share? The same answer whether it exists or not.
+    let real = api.share_as(SOMEONE_ELSE, 1).await;
+    let made_up = api.share_as(SOMEONE_ELSE, 9).await;
+    assert_eq!(real.status, 404);
+    assert_eq!((real.status, real.text), (made_up.status, made_up.text));
+    assert_eq!(api.store.share_count().await, 0);
+
+    api.share_as(ME, 1).await;
+    let real = api.unshare_as(SOMEONE_ELSE, 1).await;
+    let made_up = api.unshare_as(SOMEONE_ELSE, 9).await;
+    assert_eq!(real.status, 204);
+    assert_eq!((real.status, real.text), (made_up.status, made_up.text));
+    assert_eq!(
+        api.visit(&id(1).to_string()).await.status,
+        200,
+        "still shared"
+    );
+    assert_eq!(api.says_shared(ME, 1).await, true);
+}
+
+#[tokio::test]
+async fn a_second_account_with_the_same_workout_id_cannot_take_over_the_link() {
+    let api = api();
+    api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    api.share_as(ME, 1).await;
+    api.put_as(SOMEONE_ELSE, &workout(1, 1, &[(50.0, 10)]))
+        .await;
+
+    let res = api.share_as(SOMEONE_ELSE, 1).await;
+    assert_eq!(res.status, 409);
+    let message = res.json()["error"].as_str().unwrap().to_owned();
+    assert!(message.contains("can't be shared"), "{message}");
+    assert!(!message.contains("busy saving"), "{message}");
+    assert_eq!(api.says_shared(SOMEONE_ELSE, 1).await, false);
+    assert_eq!(api.says_shared(ME, 1).await, true);
+    let shown = api.visit(&id(1).to_string()).await.json();
+    assert_eq!(shown["summary"]["volume_lb"], 1000, "mine, not theirs");
+}
+
+#[tokio::test]
+async fn every_kind_of_dead_link_gives_the_same_404_which_nothing_may_cache() {
+    let api = api();
+    for n in 1..=3 {
+        api.put(&workout(n, 1, &[(100.0, 10)])).await;
+    }
+    api.share_as(ME, 2).await;
+    api.unshare_as(ME, 2).await;
+    api.share_as(ME, 3).await;
+    api.delete(3).await;
+    let mut bodies = Vec::new();
+    for (what, raw_id) in [
+        ("never shared", id(1).to_string()),
+        ("no longer shared", id(2).to_string()),
+        ("deleted", id(3).to_string()),
+        ("unknown", id(9).to_string()),
+        ("malformed", "not-a-uuid".to_owned()),
+        ("cut short", id(1).to_string()[..30].to_owned()),
+        ("not even text", "%FF".to_owned()),
+    ] {
+        let res = api.visit(&raw_id).await;
+        assert_eq!(res.status, 404, "{what}");
+        assert_eq!(res.cache_control.as_deref(), Some("no-store"), "{what}");
+        bodies.push(res.text);
+    }
+    assert!(bodies.iter().all(|b| *b == bodies[0]), "{bodies:?}");
+    assert_eq!(
+        bodies[0],
+        json!({"error": "This link doesn't work. The workout may have been deleted, or its owner stopped sharing it."})
+            .to_string()
+    );
+}
+
+#[tokio::test]
+async fn a_shared_page_is_never_cached_so_stop_sharing_takes_effect() {
+    let api = api();
+    api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    api.share_as(ME, 1).await;
+    let res = api.visit(&id(1).to_string()).await;
+    assert_eq!(res.status, 200);
+    assert_eq!(res.cache_control.as_deref(), Some("no-store"));
+}
+
+#[tokio::test]
+async fn sharing_a_missing_workout_is_404_and_a_malformed_id_is_400() {
+    let api = api();
+    assert_eq!(api.share_as(ME, 7).await.status, 404);
+    assert_eq!(
+        api.unshare_as(ME, 7).await.status,
+        204,
+        "nothing to turn off"
+    );
+    for method in [Method::PUT, Method::DELETE] {
+        let uri = "/api/workouts/not-a-uuid/share";
+        let res = call(&api.app, method, uri, Some(ME), None).await;
+        assert_eq!(res.status, 400);
+    }
+}
+
 // ---------- listing ----------
 
 #[tokio::test]
@@ -893,6 +1110,30 @@ impl Store for BrokenStore {
             "AccessDeniedException: arn:aws:dynamodb:secret".into(),
         ))
     }
+    async fn get_workout_with_share(
+        &self,
+        _: &str,
+        _: Uuid,
+    ) -> Result<Option<(StoredWorkout, bool)>, StoreError> {
+        Err(StoreError::Backend(
+            "AccessDeniedException: arn:aws:dynamodb:secret".into(),
+        ))
+    }
+    async fn put_share(&self, _: &str, _: Uuid) -> Result<(), StoreError> {
+        Err(StoreError::Backend(
+            "AccessDeniedException: arn:aws:dynamodb:secret".into(),
+        ))
+    }
+    async fn delete_share(&self, _: &str, _: Uuid) -> Result<(), StoreError> {
+        Err(StoreError::Backend(
+            "AccessDeniedException: arn:aws:dynamodb:secret".into(),
+        ))
+    }
+    async fn get_shared(&self, _: Uuid) -> Result<Option<StoredWorkout>, StoreError> {
+        Err(StoreError::Backend(
+            "AccessDeniedException: arn:aws:dynamodb:secret".into(),
+        ))
+    }
     async fn list_workouts(
         &self,
         _: &str,
@@ -931,6 +1172,15 @@ async fn a_storage_failure_is_500_with_a_kind_message_and_no_internals() {
         call(&app, Method::GET, &uri, Some(ME), None).await,
         call(&app, Method::PUT, &uri, Some(ME), Some(w.to_string())).await,
         call(&app, Method::DELETE, &uri, Some(ME), None).await,
+        call(&app, Method::PUT, &format!("{uri}/share"), Some(ME), None).await,
+        call(
+            &app,
+            Method::DELETE,
+            &format!("{uri}/share"),
+            Some(ME),
+            None,
+        )
+        .await,
     ];
     for res in cases {
         assert_eq!(res.status, 500, "{}", res.text);
@@ -942,4 +1192,14 @@ async fn a_storage_failure_is_500_with_a_kind_message_and_no_internals() {
                 .contains("safe on this phone")
         );
     }
+
+    // A visitor has no workout on their phone, and must still not see internals.
+    let shared = format!("/api/shared/{}", id(1));
+    let res = call(&app, Method::GET, &shared, None, None).await;
+    assert_eq!(res.status, 500);
+    assert_eq!(res.cache_control.as_deref(), Some("no-store"));
+    assert_eq!(
+        res.json(),
+        json!({"error": "Couldn't load this workout right now. Try again in a minute."})
+    );
 }

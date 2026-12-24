@@ -163,6 +163,9 @@ export function createAuth({
     /** @returns {boolean} are there tokens (even ones that need refreshing)? */
     isSignedIn: () => loadTokens() !== null,
 
+    /** @returns {boolean} can this person use the app? Dev mode has no tokens but is always in. */
+    hasAccess: () => mode !== "cognito" || loadTokens() !== null,
+
     /**
      * A token good for an API call, refreshed first if it is about to expire.
      * @returns {Promise<{token: string} | {token: null, why: "signed_out" | "unavailable"}>}

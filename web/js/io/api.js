@@ -88,6 +88,11 @@ export function createApi({
     }
     if (!res)
       return { ok: false, error: { kind: "offline", message: MESSAGES.offline, status: null } };
+    return readReply(res);
+  }
+
+  /** @param {Response} res @returns {Promise<ApiResult>} */
+  async function readReply(res) {
     /** @type {any} */
     let body = null;
     try {
@@ -122,6 +127,26 @@ export function createApi({
     getWorkout: (id) => apiFetch(`/workouts/${encodeURIComponent(id)}`),
     /** @param {string} id */
     deleteWorkout: (id) => apiFetch(`/workouts/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    /** @param {string} id */
+    shareWorkout: (id) => apiFetch(`/workouts/${encodeURIComponent(id)}/share`, { method: "PUT" }),
+    /** @param {string} id */
+    unshareWorkout: (id) =>
+      apiFetch(`/workouts/${encodeURIComponent(id)}/share`, { method: "DELETE" }),
+    /**
+     * A workout someone shared. It never touches the sign-in, not even to refresh or drop it: the
+     * page is public, so an expired session must not be able to break it.
+     * @param {string} id
+     * @returns {Promise<ApiResult>}
+     */
+    async getShared(id) {
+      try {
+        return await readReply(
+          await fetchFn(`${config.apiBase}/shared/${encodeURIComponent(id)}`, { method: "GET" }),
+        );
+      } catch {
+        return { ok: false, error: { kind: "offline", message: MESSAGES.offline, status: null } };
+      }
+    },
     /**
      * Newest first.
      * @param {{limit: number, cursor?: string | null}} page `cursor` is the last reply's `next_cursor`

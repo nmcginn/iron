@@ -534,6 +534,27 @@ textarea,
   font-size: 0.9rem;
 }
 
+/* ---- Sharing ---- */
+.share {
+  margin: var(--space-3) 0;
+}
+
+/* Focused by script after a tap, so it needs no ring of its own. */
+.share:focus {
+  outline: none;
+}
+
+/* One tap selects the whole link, for a browser that won't copy it. */
+.share-link {
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  -webkit-user-select: all;
+  user-select: all;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

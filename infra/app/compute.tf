@@ -22,7 +22,7 @@ resource "aws_iam_role" "api" {
   permissions_boundary = local.boundary_arn
 }
 
-# Exactly the item actions DynamoStore uses (reads, the transactional put/delete) on one table.
+# Exactly the item actions DynamoStore uses (reads, puts and deletes) on one table.
 # No Scan, no UpdateItem, no index access: there are no indexes, and nothing here may read others.
 resource "aws_iam_role_policy" "api" {
   name = "tetsu-api"

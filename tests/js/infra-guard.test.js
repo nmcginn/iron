@@ -108,6 +108,34 @@ test("the deploy role is trusted for master of one repository and nothing wider"
   assert.doesNotMatch(text, /pull_request|environment:/, "pull requests must not deploy");
 });
 
+/** `tofu test` can only look at resources by name, so it would miss a new open route.
+ * @param {string} source one .tf file's text
+ * @returns {string[]} the route key of every API route that isn't behind the JWT authorizer */
+export function openRoutes(source) {
+  const blocks = stripComments(source).matchAll(
+    /^resource "aws_apigatewayv2_route" "(\w+)" \{\n([\s\S]*?)^\}/gm,
+  );
+  return [...blocks]
+    .filter(([, , body]) => !/^\s*authorization_type\s*=\s*"JWT"/m.test(body ?? ""))
+    .map(([, name, body]) => body?.match(/route_key\s*=\s*"([^"]+)"/)?.[1] ?? `${name}`);
+}
+
+test("the only API routes open to the internet are health and a shared workout, both GET", () => {
+  const open = tfFiles("infra").flatMap((file) => openRoutes(readFileSync(file, "utf8")));
+  assert.deepEqual(open.sort(), ["GET /api/health", "GET /api/shared/{id}"]);
+  const all = tfFiles("infra").map((file) => stripComments(readFileSync(file, "utf8")));
+  // A function URL is a second way in, past the authorizer and the throttle.
+  assert.ok(!all.some((text) => text.includes("aws_lambda_function_url")));
+});
+
+test("scanner calls a route open when it says NONE or forgets to say", () => {
+  const route = (/** @type {string} */ auth) =>
+    `resource "aws_apigatewayv2_route" "x" {\n  route_key = "GET /api/x"\n${auth}}\n`;
+  assert.deepEqual(openRoutes(route('  authorization_type = "NONE"\n')), ["GET /api/x"]);
+  assert.deepEqual(openRoutes(route("")), ["GET /api/x"]);
+  assert.deepEqual(openRoutes(route('  authorization_type = "JWT"\n')), []);
+});
+
 test("scanner flags every kind of billed resource", () => {
   for (const type of [
     "aws_nat_gateway",

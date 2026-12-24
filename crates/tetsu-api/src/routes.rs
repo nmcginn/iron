@@ -1,4 +1,4 @@
-//! The `/api` handlers for stats and workouts (PLAN § API, § Storage).
+//! The `/api` handlers for stats, workouts and sharing (PLAN § API, § Storage, § Sharing).
 //!
 //! Saving has two paths. The common one, a workout newer than everything stored, folds
 //! into the current stats in one step. Anything else (an edit, a delete, a back-dated
@@ -10,9 +10,10 @@ use axum::{
     body::Bytes,
     extract::{
         DefaultBodyLimit, Path, Query, State,
-        rejection::{BytesRejection, QueryRejection},
+        rejection::{BytesRejection, PathRejection, QueryRejection},
     },
-    http::StatusCode,
+    http::{HeaderValue, StatusCode, header::CACHE_CONTROL},
+    response::{IntoResponse, Response},
     routing::{get, put},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -44,6 +45,11 @@ pub fn routes() -> Router<AppState> {
             "/api/workouts/{id}",
             put(put_workout).get(get_workout).delete(delete_workout),
         )
+        .route(
+            "/api/workouts/{id}/share",
+            put(put_share).delete(delete_share),
+        )
+        .route("/api/shared/{id}", get(get_shared))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
@@ -152,14 +158,30 @@ async fn save(state: &AppState, user: &str, w: Workout) -> Result<StoredWorkout,
     Err(ApiError::Conflict)
 }
 
+/// `GET /api/workouts/{id}` alone also says whether the public link is on.
+#[derive(Serialize)]
+struct WorkoutDetailResponse {
+    workout: Workout,
+    summary: Summary,
+    shared: bool,
+}
+
 async fn get_workout(
     State(state): State<AppState>,
     UserId(user): UserId,
     Path(raw_id): Path<String>,
-) -> Result<Json<WorkoutResponse>, ApiError> {
+) -> Result<Json<WorkoutDetailResponse>, ApiError> {
     let id = parse_id(&raw_id)?;
-    let stored = state.store.get_workout(&user, id).await?;
-    stored.map(|s| Json(s.into())).ok_or(ApiError::NotFound)
+    let (stored, shared) = state
+        .store
+        .get_workout_with_share(&user, id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    Ok(Json(WorkoutDetailResponse {
+        workout: stored.workout,
+        summary: stored.summary,
+        shared,
+    }))
 }
 
 async fn delete_workout(
@@ -188,6 +210,78 @@ async fn delete_workout(
         }
     }
     Err(ApiError::Conflict)
+}
+
+async fn put_share(
+    State(state): State<AppState>,
+    UserId(user): UserId,
+    Path(raw_id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let id = parse_id(&raw_id)?;
+    if state.store.get_workout(&user, id).await?.is_none() {
+        return Err(ApiError::NotFound);
+    }
+    match state.store.put_share(&user, id).await {
+        Ok(()) => Ok(StatusCode::NO_CONTENT),
+        Err(StoreError::Conflict) => Err(ApiError::ShareTaken),
+        Err(e) => Err(e.into()),
+    }
+}
+
+async fn delete_share(
+    State(state): State<AppState>,
+    UserId(user): UserId,
+    Path(raw_id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let id = parse_id(&raw_id)?;
+    state.store.delete_share(&user, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Everything a stranger may see (PLAN § Sharing). It is written out field by field and never
+/// built by serialising a `Workout` or `StoredWorkout`, so a field added to those can't leak.
+#[derive(Serialize)]
+struct SharedWorkout {
+    #[serde(with = "time::serde::rfc3339")]
+    started_at: OffsetDateTime,
+    summary: Summary,
+}
+
+/// The one route that reads user data without a user. It must never take [`UserId`]: a visitor
+/// has none, and an expired token must not break a public page.
+async fn get_shared(
+    State(state): State<AppState>,
+    raw_id: Result<Path<String>, PathRejection>,
+) -> Response {
+    let mut response = match find_shared(&state, raw_id).await {
+        Ok(shared) => Json(shared).into_response(),
+        Err(e) => e.into_response(),
+    };
+    // A saved copy would outlive "Stop sharing", or keep a link dead after it is turned on.
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+async fn find_shared(
+    state: &AppState,
+    raw_id: Result<Path<String>, PathRejection>,
+) -> Result<SharedWorkout, ApiError> {
+    // An id that can't be read is one more dead link, not a 400 that would set it apart.
+    let id = raw_id
+        .ok()
+        .and_then(|Path(raw)| Uuid::parse_str(&raw).ok())
+        .ok_or(ApiError::DeadLink)?;
+    let stored = state.store.get_shared(id).await.map_err(|cause| {
+        tracing::error!(%cause, "store error on a shared link");
+        ApiError::SharedUnavailable
+    })?;
+    let StoredWorkout { workout, summary } = stored.ok_or(ApiError::DeadLink)?;
+    Ok(SharedWorkout {
+        started_at: workout.started_at,
+        summary,
+    })
 }
 
 #[derive(Deserialize)]

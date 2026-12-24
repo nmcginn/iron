@@ -10,6 +10,11 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use aws_sdk_dynamodb::Client;
 use aws_sdk_dynamodb::error::{DisplayErrorContext, SdkError};
+use aws_sdk_dynamodb::operation::batch_get_item::BatchGetItemOutput;
+use aws_sdk_dynamodb::operation::delete_item::DeleteItemError;
+use aws_sdk_dynamodb::operation::delete_item::builders::DeleteItemInputBuilder;
+use aws_sdk_dynamodb::operation::put_item::PutItemError;
+use aws_sdk_dynamodb::operation::put_item::builders::PutItemInputBuilder;
 use aws_sdk_dynamodb::operation::transact_write_items::TransactWriteItemsError;
 use aws_sdk_dynamodb::types::{
     AttributeValue, CancellationReason, Delete, KeysAndAttributes, Put, TransactWriteItem,
@@ -23,6 +28,7 @@ type Item = HashMap<String, AttributeValue>;
 
 const WORKOUT_PREFIX: &str = "WORKOUT#";
 const STATS_SK: &str = "STATS";
+const SHARE_SK: &str = "SHARE";
 
 /// The stats half of every commit (PLAN § Storage, D23): a first save has no item yet; any
 /// later one must find the version it read. This is what makes two devices saving at once
@@ -31,6 +37,13 @@ const STATS_SK: &str = "STATS";
 /// `version` goes through an expression attribute name so no word here can collide with
 /// DynamoDB's reserved-word list.
 pub const STATS_CONDITION: &str = "attribute_not_exists(#pk) OR #version = :expected";
+
+/// Turning a link on: nobody holds it, or the caller already does. `owner` is a reserved word
+/// in DynamoDB, so it must go through an attribute name.
+pub const PUT_SHARE_CONDITION: &str = "attribute_not_exists(#pk) OR #owner = :caller";
+
+/// Turning a link off: only the caller's own.
+pub const DELETE_SHARE_CONDITION: &str = "#owner = :caller";
 
 pub fn user_pk(user: &str) -> String {
     format!("USER#{user}")
@@ -52,6 +65,14 @@ fn key(user: &str, sk: impl Into<String>) -> Item {
     Item::from([
         ("pk".to_owned(), s(user_pk(user))),
         ("sk".to_owned(), s(sk)),
+    ])
+}
+
+/// Share items live outside any user's partition, because a visitor knows only the workout id.
+fn share_key(id: Uuid) -> Item {
+    Item::from([
+        ("pk".to_owned(), s(format!("SHARE#{id}"))),
+        ("sk".to_owned(), s(SHARE_SK)),
     ])
 }
 
@@ -127,6 +148,19 @@ pub fn item_to_stats(item: &Item) -> Result<(Stats, u64), StoreError> {
     Ok((stats, version))
 }
 
+/// Only a pointer to the workout, so an edit never has to touch it (D38).
+pub fn share_to_item(owner: &str, id: Uuid) -> Item {
+    let mut item = share_key(id);
+    item.insert("owner".into(), s(owner));
+    item
+}
+
+/// # Errors
+/// If the item has no owner.
+pub fn item_to_share_owner(item: &Item) -> Result<&str, StoreError> {
+    text(item, "owner")
+}
+
 fn json<T: serde::Serialize>(value: &T) -> Result<String, StoreError> {
     serde_json::to_string(value).map_err(|e| StoreError::Backend(format!("serialising: {e}")))
 }
@@ -188,6 +222,90 @@ pub fn commit_items(
     Ok(vec![workout_half.build(), stats_half.build()])
 }
 
+pub fn put_share_request(table: &str, user: &str, id: Uuid) -> PutItemInputBuilder {
+    PutItemInputBuilder::default()
+        .table_name(table)
+        .set_item(Some(share_to_item(user, id)))
+        .condition_expression(PUT_SHARE_CONDITION)
+        .expression_attribute_names("#pk", "pk")
+        .expression_attribute_names("#owner", "owner")
+        .expression_attribute_values(":caller", s(user))
+}
+
+pub fn delete_share_request(table: &str, user: &str, id: Uuid) -> DeleteItemInputBuilder {
+    DeleteItemInputBuilder::default()
+        .table_name(table)
+        .set_key(Some(share_key(id)))
+        .condition_expression(DELETE_SHARE_CONDITION)
+        .expression_attribute_names("#owner", "owner")
+        .expression_attribute_values(":caller", s(user))
+}
+
+/// Only a failed condition means another account holds the link. Throttling and everything else
+/// is a backend failure, or a busy table would read as "already shared by someone else".
+pub fn put_share_outcome<T, R: std::fmt::Debug>(
+    result: Result<T, SdkError<PutItemError, R>>,
+) -> Result<(), StoreError> {
+    match result {
+        Ok(_) => Ok(()),
+        Err(SdkError::ServiceError(e)) if e.err().is_conditional_check_failed_exception() => {
+            Err(StoreError::Conflict)
+        }
+        Err(e) => Err(backend(e)),
+    }
+}
+
+/// A failed condition means the caller has no link here, so there is nothing to turn off. Any
+/// other failure must surface: the person would believe the link is off while it still works.
+pub fn delete_share_outcome<T, R: std::fmt::Debug>(
+    result: Result<T, SdkError<DeleteItemError, R>>,
+) -> Result<(), StoreError> {
+    match result {
+        Ok(_) => Ok(()),
+        Err(SdkError::ServiceError(e)) if e.err().is_conditional_check_failed_exception() => Ok(()),
+        Err(e) => Err(backend(e)),
+    }
+}
+
+/// What a `BatchGetItem` on `table` found.
+///
+/// Unprocessed keys mean DynamoDB throttled us. Treating them as "absent" would make a user
+/// with stats look new and overwrite them, or call a shared workout private, so the request
+/// fails and the client retries.
+///
+/// # Errors
+/// If any key went unread.
+pub fn batch_items(out: BatchGetItemOutput, table: &str) -> Result<Vec<Item>, StoreError> {
+    if out.unprocessed_keys.is_some_and(|u| !u.is_empty()) {
+        return Err(StoreError::Backend("BatchGetItem was throttled".into()));
+    }
+    Ok(out
+        .responses
+        .and_then(|mut r| r.remove(table))
+        .unwrap_or_default())
+}
+
+/// The caller's workout and whether they share it, out of what one `BatchGetItem` returned. A
+/// link another account holds for the same id is not the caller's, so it doesn't count.
+///
+/// # Errors
+/// If a stored item is unreadable.
+pub fn workout_with_share(
+    items: &[Item],
+    user: &str,
+) -> Result<Option<(StoredWorkout, bool)>, StoreError> {
+    let mut workout = None;
+    let mut shared = false;
+    for item in items {
+        if text(item, "sk")? == SHARE_SK {
+            shared = item_to_share_owner(item)? == user;
+        } else {
+            workout = Some(item_to_workout(item)?);
+        }
+    }
+    Ok(workout.map(|w| (w, shared)))
+}
+
 /// Why a cancelled transaction was cancelled. The workout half has no condition, so a
 /// failed condition can only be the stats version moving: someone else saved in between.
 /// `TransactionConflict` is DynamoDB saying another transaction is touching the same item
@@ -237,19 +355,37 @@ impl DynamoStore {
         Ok(Self::new(Client::new(&config), table))
     }
 
-    /// Strongly consistent reads: the version check at commit would catch a stale read, but
-    /// only by failing the save, and 3 users never come near the capacity this costs.
-    async fn get_item(&self, user: &str, sk: String) -> Result<Option<Item>, StoreError> {
+    /// A user's own reads are strongly consistent: the version check at commit would catch a
+    /// stale read, but only by failing the save, and 3 users never come near the capacity this
+    /// costs. A visitor's are not, which halves what a stranger's request costs (D38).
+    async fn get_item(&self, key: Item, consistent: bool) -> Result<Option<Item>, StoreError> {
         let out = self
             .client
             .get_item()
             .table_name(&self.table)
-            .set_key(Some(key(user, sk)))
-            .consistent_read(true)
+            .set_key(Some(key))
+            .consistent_read(consistent)
             .send()
             .await
             .map_err(backend)?;
         Ok(out.item)
+    }
+
+    /// Several items in one round trip (priority 3), in no particular order.
+    async fn batch_get(&self, keys: [Item; 2]) -> Result<Vec<Item>, StoreError> {
+        let keys = KeysAndAttributes::builder()
+            .set_keys(Some(keys.into()))
+            .consistent_read(true)
+            .build()
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
+        let out = self
+            .client
+            .batch_get_item()
+            .request_items(&self.table, keys)
+            .send()
+            .await
+            .map_err(backend)?;
+        batch_items(out, &self.table)
     }
 
     /// Every item under `begins_with(sk, "WORKOUT#")`, newest first, following pages until
@@ -314,29 +450,9 @@ where
 impl Store for DynamoStore {
     /// One `BatchGetItem` for the stats and the workout: one round trip (priority 3).
     async fn load(&self, user: &str, id: Uuid) -> Result<Loaded, StoreError> {
-        let keys = KeysAndAttributes::builder()
-            .keys(key(user, STATS_SK))
-            .keys(key(user, workout_sk(id)))
-            .consistent_read(true)
-            .build()
-            .map_err(|e| StoreError::Backend(e.to_string()))?;
-        let out = self
-            .client
-            .batch_get_item()
-            .request_items(&self.table, keys)
-            .send()
-            .await
-            .map_err(backend)?;
-        // Unprocessed keys mean DynamoDB throttled us. Treating them as "absent" would make
-        // a stats-less user look new and overwrite their stats, so fail the request; the
-        // client retries.
-        if out.unprocessed_keys.is_some_and(|u| !u.is_empty()) {
-            return Err(StoreError::Backend("BatchGetItem was throttled".into()));
-        }
-        let items = out
-            .responses
-            .and_then(|mut r| r.remove(&self.table))
-            .unwrap_or_default();
+        let items = self
+            .batch_get([key(user, STATS_SK), key(user, workout_sk(id))])
+            .await?;
         let sk_of = |item: &Item| match item.get("sk") {
             Some(AttributeValue::S(v)) => v.clone(),
             _ => String::new(),
@@ -357,14 +473,54 @@ impl Store for DynamoStore {
     }
 
     async fn get_stats(&self, user: &str) -> Result<(Stats, u64), StoreError> {
-        match self.get_item(user, STATS_SK.into()).await? {
+        match self.get_item(key(user, STATS_SK), true).await? {
             Some(item) => item_to_stats(&item),
             None => Ok((Stats::default(), 0)),
         }
     }
 
     async fn get_workout(&self, user: &str, id: Uuid) -> Result<Option<StoredWorkout>, StoreError> {
-        self.get_item(user, workout_sk(id))
+        self.get_item(key(user, workout_sk(id)), true)
+            .await?
+            .as_ref()
+            .map(item_to_workout)
+            .transpose()
+    }
+
+    async fn get_workout_with_share(
+        &self,
+        user: &str,
+        id: Uuid,
+    ) -> Result<Option<(StoredWorkout, bool)>, StoreError> {
+        let items = self
+            .batch_get([key(user, workout_sk(id)), share_key(id)])
+            .await?;
+        workout_with_share(&items, user)
+    }
+
+    async fn put_share(&self, user: &str, id: Uuid) -> Result<(), StoreError> {
+        put_share_outcome(
+            put_share_request(&self.table, user, id)
+                .send_with(&self.client)
+                .await,
+        )
+    }
+
+    async fn delete_share(&self, user: &str, id: Uuid) -> Result<(), StoreError> {
+        delete_share_outcome(
+            delete_share_request(&self.table, user, id)
+                .send_with(&self.client)
+                .await,
+        )
+    }
+
+    /// Two single-item reads, the documented exception to one query per request (D38).
+    async fn get_shared(&self, id: Uuid) -> Result<Option<StoredWorkout>, StoreError> {
+        let Some(share) = self.get_item(share_key(id), false).await? else {
+            return Ok(None);
+        };
+        let owner = item_to_share_owner(&share)?;
+        self.get_item(key(owner, workout_sk(id)), false)
             .await?
             .as_ref()
             .map(item_to_workout)
@@ -672,5 +828,149 @@ mod tests {
             );
         }
         assert!(matches!(classify_cancellation(&[]), StoreError::Backend(_)));
+    }
+
+    // ---------- sharing ----------
+
+    use aws_sdk_dynamodb::operation::get_item::GetItemError;
+    use aws_sdk_dynamodb::types::error::{
+        ConditionalCheckFailedException, ProvisionedThroughputExceededException,
+        RequestLimitExceeded,
+    };
+
+    fn uuid() -> Uuid {
+        Uuid::parse_str(ID).expect("valid uuid")
+    }
+
+    #[test]
+    fn a_share_item_round_trips_and_holds_nothing_but_its_owner() {
+        let item = share_to_item(USER, uuid());
+        assert_eq!(text_of(&item, "pk"), format!("SHARE#{ID}"));
+        assert_eq!(text_of(&item, "sk"), "SHARE");
+        assert_eq!(item_to_share_owner(&item).expect("has an owner"), USER);
+        assert_eq!(item.len(), 3, "a copy of the workout here would go stale");
+        assert!(matches!(
+            item_to_share_owner(&share_key(uuid())),
+            Err(StoreError::Backend(_))
+        ));
+    }
+
+    #[test]
+    fn a_link_is_only_put_when_nobody_or_the_caller_holds_it() {
+        let put = put_share_request("tetsu", USER, uuid())
+            .build()
+            .expect("builds");
+        assert_eq!(put.table_name(), Some("tetsu"));
+        assert_eq!(put.item(), Some(&share_to_item(USER, uuid())));
+        assert_eq!(
+            put.condition_expression(),
+            Some("attribute_not_exists(#pk) OR #owner = :caller")
+        );
+        let names = put.expression_attribute_names().expect("has names");
+        assert_eq!(names.len(), 2);
+        assert_eq!(names.get("#pk").map(String::as_str), Some("pk"));
+        assert_eq!(names.get("#owner").map(String::as_str), Some("owner"));
+        let values = put.expression_attribute_values().expect("has values");
+        assert_eq!(values, &Item::from([(":caller".to_owned(), s(USER))]));
+    }
+
+    #[test]
+    fn a_link_is_only_deleted_when_the_caller_holds_it() {
+        let delete = delete_share_request("tetsu", USER, uuid())
+            .build()
+            .expect("builds");
+        assert_eq!(delete.table_name(), Some("tetsu"));
+        assert_eq!(delete.key(), Some(&share_key(uuid())));
+        assert_eq!(delete.condition_expression(), Some("#owner = :caller"));
+        let names = delete.expression_attribute_names().expect("has names");
+        assert_eq!(
+            names,
+            &HashMap::from([("#owner".to_owned(), "owner".to_owned())])
+        );
+        let values = delete.expression_attribute_values().expect("has values");
+        assert_eq!(values, &Item::from([(":caller".to_owned(), s(USER))]));
+    }
+
+    fn refused<E>(e: E) -> Result<(), SdkError<E, ()>> {
+        Err(SdkError::service_error(e, ()))
+    }
+
+    #[test]
+    fn a_link_held_by_another_account_is_a_conflict_to_put_and_nothing_to_delete() {
+        let failed = || ConditionalCheckFailedException::builder().build();
+        assert!(matches!(
+            put_share_outcome(refused(PutItemError::ConditionalCheckFailedException(
+                failed()
+            ))),
+            Err(StoreError::Conflict)
+        ));
+        assert!(
+            delete_share_outcome(refused(DeleteItemError::ConditionalCheckFailedException(
+                failed()
+            )))
+            .is_ok()
+        );
+        assert!(put_share_outcome::<_, ()>(Ok(())).is_ok());
+        assert!(delete_share_outcome::<_, ()>(Ok(())).is_ok());
+    }
+
+    #[test]
+    fn throttling_is_a_backend_error_on_every_sharing_path() {
+        let slow = || ProvisionedThroughputExceededException::builder().build();
+        let limit = || RequestLimitExceeded::builder().build();
+        for result in [
+            put_share_outcome(refused(
+                PutItemError::ProvisionedThroughputExceededException(slow()),
+            )),
+            put_share_outcome(refused(PutItemError::RequestLimitExceeded(limit()))),
+            put_share_outcome::<(), ()>(Err(SdkError::timeout_error("slow"))),
+            delete_share_outcome(refused(
+                DeleteItemError::ProvisionedThroughputExceededException(slow()),
+            )),
+            delete_share_outcome(refused(DeleteItemError::RequestLimitExceeded(limit()))),
+            delete_share_outcome::<(), ()>(Err(SdkError::timeout_error("slow"))),
+            // The public read's two GetItems.
+            Err(backend(SdkError::service_error(
+                GetItemError::ProvisionedThroughputExceededException(slow()),
+                (),
+            ))),
+        ] {
+            assert!(matches!(result, Err(StoreError::Backend(_))), "{result:?}");
+        }
+
+        // BatchGetItem reports throttling as a success with keys left over.
+        let left = KeysAndAttributes::builder()
+            .keys(share_key(uuid()))
+            .build()
+            .expect("builds");
+        let out = BatchGetItemOutput::builder()
+            .responses("tetsu", vec![])
+            .unprocessed_keys("tetsu", left)
+            .build();
+        assert!(matches!(
+            batch_items(out, "tetsu"),
+            Err(StoreError::Backend(_))
+        ));
+    }
+
+    #[test]
+    fn a_workout_is_shared_only_if_the_caller_owns_the_link() {
+        let w = stored(workout(ID, "", &json!([{"weight_lb": 100, "reps": 10}])));
+        let item = workout_to_item(USER, &w).expect("marshals");
+        let read = |items: &[Item]| workout_with_share(items, USER).expect("readable");
+
+        assert_eq!(
+            read(std::slice::from_ref(&item)),
+            Some((w.clone(), false)),
+            "no link"
+        );
+        // BatchGetItem returns items in any order.
+        let mine = share_to_item(USER, uuid());
+        assert_eq!(read(&[mine.clone(), item.clone()]), Some((w.clone(), true)));
+        assert_eq!(read(&[item.clone(), mine.clone()]), Some((w.clone(), true)));
+        let theirs = share_to_item("someone-else", uuid());
+        assert_eq!(read(&[item, theirs]), Some((w, false)));
+        assert_eq!(read(&[mine]), None, "a link left behind by a delete");
+        assert_eq!(read(&[]), None);
     }
 }

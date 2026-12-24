@@ -27,6 +27,20 @@ pub enum ApiError {
         "The server is busy saving other changes. Your workout is safe; try again in a moment."
     )]
     Conflict,
+    /// 409 for sharing. [`Self::Conflict`] talks about saving, which would be wrong here.
+    #[error(
+        "This workout can't be shared, because its link already belongs to another account. The workout itself is still saved."
+    )]
+    ShareTaken,
+    /// The public 404. One text for every kind of dead link, so a reply never confirms that a
+    /// workout exists (PLAN § Sharing).
+    #[error(
+        "This link doesn't work. The workout may have been deleted, or its owner stopped sharing it."
+    )]
+    DeadLink,
+    /// The public 500. [`Self::Internal`] is written for the person who logged the workout.
+    #[error("Couldn't load this workout right now. Try again in a minute.")]
+    SharedUnavailable,
     #[error(
         "That workout is too large to save (the limit is 256 KB). Shorten the notes or split it in two."
     )]
@@ -54,10 +68,10 @@ impl IntoResponse for ApiError {
         let status = match self {
             Self::Unauthorized => StatusCode::UNAUTHORIZED,
             Self::Invalid(_) | Self::BadRequest(_) => StatusCode::BAD_REQUEST,
-            Self::NotFound => StatusCode::NOT_FOUND,
-            Self::Conflict => StatusCode::CONFLICT,
+            Self::NotFound | Self::DeadLink => StatusCode::NOT_FOUND,
+            Self::Conflict | Self::ShareTaken => StatusCode::CONFLICT,
             Self::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-            Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::Internal | Self::SharedUnavailable => StatusCode::INTERNAL_SERVER_ERROR,
         };
         (status, Json(json!({ "error": self.to_string() }))).into_response()
     }

@@ -75,6 +75,14 @@ test("must_sign_in_only_when_cognito_is_on_nobody_is_signed_in_and_no_workout_is
   assert.equal(mustSignIn({ ...base, mode: "dev" }), false);
 });
 
+test("a shared workout never asks anyone to sign in, and neither does a mangled link to one", () => {
+  const base = { mode: "cognito", signedIn: false, hasActiveWorkout: false };
+  for (const path of ["/share/abc", "/share/", "/share/%E0"]) {
+    assert.equal(mustSignIn({ ...base, path }), false, path);
+  }
+  assert.equal(mustSignIn({ ...base, path: "/shared/abc" }), true, "only that one screen");
+});
+
 test("a_workout_in_progress_is_never_bounced_to_sign_in", () => {
   for (const path of ["/", "/workout", "/workout/add"]) {
     assert.equal(

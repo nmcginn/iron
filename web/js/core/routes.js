@@ -2,7 +2,7 @@
 
 /**
  * @typedef {"home" | "login" | "workout" | "picker" | "summary" | "history" | "history-detail"
- *   | "edit" | "edit-picker"} ScreenName
+ *   | "edit" | "edit-picker" | "share"} ScreenName
  * @typedef {{screen: ScreenName, id: string}} Route `id` is a workout id, or "" on screens without one
  */
 
@@ -16,6 +16,9 @@ const ROUTES = [
   [/^\/history\/([^/]+)$/, "history-detail"],
   [/^\/history\/([^/]+)\/edit$/, "edit"],
   [/^\/history\/([^/]+)\/edit\/add$/, "edit-picker"],
+  // Anything after /share, so a link that got mangled on its way still says it is a dead link
+  // rather than landing a stranger on Home and its sign-in.
+  [/^\/share(?:\/(.*))?$/, "share"],
 ];
 
 /**
@@ -26,9 +29,11 @@ export function parseRoute(path) {
   for (const [pattern, screen] of ROUTES) {
     const match = pattern.exec(path);
     if (!match) continue;
+    const raw = match[1] ?? "";
     try {
-      return { screen, id: decodeURIComponent(match[1] ?? "") };
+      return { screen, id: decodeURIComponent(raw) };
     } catch {
+      if (screen === "share") return { screen, id: raw };
       break; // malformed %-encoding
     }
   }
@@ -39,3 +44,13 @@ export function parseRoute(path) {
 export const historyPath = (id) => `/history/${encodeURIComponent(id)}`;
 /** @param {string} id @returns {string} */
 export const editPath = (id) => `${historyPath(id)}/edit`;
+/** @param {string} id @returns {string} */
+export const sharePath = (id) => `/share/${encodeURIComponent(id)}`;
+
+/**
+ * The full link to send someone.
+ * @param {string} base where the app is served: origin and path, no query or hash
+ * @param {string} id
+ * @returns {string}
+ */
+export const shareUrl = (base, id) => `${base}#${sharePath(id)}`;
