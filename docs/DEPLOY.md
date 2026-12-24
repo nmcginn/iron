@@ -149,6 +149,8 @@ Tick each one on the real site:
   browser signed in to the same account, it is in the picker by name.
 - [ ] On a phone, tick a set and lock the screen for half a minute: the rest countdown is right when you
   unlock it. On Android, keep the workout open until zero: the phone buzzes once.
+- [ ] On your phone, choose **Kilograms** in Settings and type 102.5 into a set: the whole number is
+  readable in its box, in that phone's own font.
 
 If the last two assumptions turn out to be wrong, note it in a PR comment; the next night's session
 will fix the app.

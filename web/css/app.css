@@ -266,10 +266,11 @@ button,
   list-style: none;
 }
 
-/* Narrow (380 px): weight and reps on two lines, one big ✓ spanning both. */
+/* Narrow (380 px): weight and reps on two lines, one big ✓ spanning both.
+   Below 360 px the ✓ is narrower. */
 .set {
   display: grid;
-  grid-template-columns: var(--touch-min) minmax(0, 1fr) 64px;
+  grid-template-columns: var(--touch-min) minmax(0, 1fr) clamp(var(--touch-min), 40vw - 84px, 64px);
   grid-template-areas: "idx weight check" "idx reps check";
   gap: var(--space-1) var(--space-2);
   align-items: center;
@@ -294,6 +295,7 @@ button,
 }
 
 .field {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -315,6 +317,7 @@ button,
   width: 0; /* the flex row, not the input's intrinsic size, decides the width */
   min-width: 0;
   height: var(--touch);
+  padding: 0 0 var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg);
@@ -323,11 +326,14 @@ button,
   text-align: center;
 }
 
+/* In the box: beside it, numbers were cut off. */
 .unit {
-  flex: none;
-  width: 3.2em;
+  position: absolute;
+  inset: auto 0 var(--space-1);
   color: var(--text-dim);
-  font-size: 0.85rem;
+  font-size: 0.75rem;
+  text-align: center;
+  pointer-events: none;
 }
 
 .check {

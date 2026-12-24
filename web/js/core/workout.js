@@ -6,7 +6,10 @@
 // module is exactly the API's Workout shape. Fields keep their wire names (snake_case) so the
 // same object is what we store and what we PUT.
 
+import { lbToUnit, unitToLb } from "./format.js";
+
 /**
+ * @typedef {import("./format.js").Unit} Unit
  * @typedef {{weight_lb: number, reps: number}} SetValues
  * @typedef {SetValues & {done: boolean}} ActiveSet
  * @typedef {{exercise_id: string, sets: ActiveSet[]}} ActiveExercise
@@ -76,10 +79,26 @@ export function newWorkout({ id, now }) {
  * Step size of the weight stepper: the Titan's cable moves in 1 lb steps, plates and
  * dumbbells in 5.
  * @param {string} equipment an equipment group from the catalog
- * @returns {number}
+ * @param {Unit} unit
+ * @returns {number} in `unit`
  */
-export function weightStep(equipment) {
+export function weightStep(equipment, unit) {
+  if (unit === "kg") return equipment === "cable" ? 0.5 : 2.5;
   return equipment === "cable" ? 1 : 5;
+}
+
+/**
+ * One tap on the weight stepper. It counts from the number on the screen, so 100 kg goes to
+ * exactly 102.5 and a long run of taps doesn't drift.
+ * @param {number} weightLb
+ * @param {number} delta steps, negative for down
+ * @param {string} equipment
+ * @param {Unit} unit
+ * @returns {number} pounds
+ */
+export function nudgeWeight(weightLb, delta, equipment, unit) {
+  const shown = lbToUnit(weightLb, unit) + delta * weightStep(equipment, unit);
+  return cleanWeight(unitToLb(shown, unit));
 }
 
 /**

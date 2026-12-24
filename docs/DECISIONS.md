@@ -343,3 +343,10 @@ The details below are *planning defaults*: chosen while writing the tasks, witho
 - **The bar keeps its place at the end of the page while idle.** Without that, Skip or an untick at the bottom of the page would shorten it, and the cards would jump. With the timer off there is no gap.
 - **The buzz only happens on the workout screen, within 2 seconds of zero.** The timer isn't running on the other screens, and a buzz when a locked phone wakes a minute late would mean nothing.
 - **Accepted: the bar can cover the next ✓** when that sits at the bottom edge of the screen. A bar that scrolled the page to avoid it would move the cards under a thumb.
+
+### 47. Kilograms (M21)
+
+- **A step counts from the number on the screen, not from the stored pounds.** 100 kg goes to exactly 102.5, and a long run of taps doesn't drift. A weight that is on no step moves by the step and isn't snapped to one: 102.1 goes to 104.6.
+- **Accepted: up and back down can land 0.1 lb away.** 225 lb reads 102.1 kg, and coming back to 102.1 stores 225.1 lb. Typing the number already shown does the same. Undoing that would mean remembering where the weight came from.
+- **Accepted: sums can look 0.1 kg out,** because the server adds up pounds that were rounded to 0.1. The estimated 1RM of 100 kg × 10 shows as 133.4 kg, not 133.3.
+- **Unit labels moved inside the boxes, under the number.** Beside it, they left the number a few pixels at 320 px, and cut off "102.5" on wide screens too. Below 370 px the ✓ gives up some of its width as well, down to 44 px.

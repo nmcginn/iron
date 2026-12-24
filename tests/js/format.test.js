@@ -6,28 +6,61 @@ import {
   formatDuration,
   formatVolume,
   formatWeight,
+  lbToUnit,
+  unitToLb,
 } from "../../web/js/core/format.js";
 
 test("weights drop a trailing .0 and keep a real tenth", () => {
-  assert.equal(formatWeight(102.5), "102.5 lb");
-  assert.equal(formatWeight(100), "100 lb");
-  assert.equal(formatWeight(100.0), "100 lb");
-  assert.equal(formatWeight(0), "0 lb");
-  assert.equal(formatWeight(102.25), "102.3 lb");
-  assert.equal(formatWeight(1000), "1,000 lb");
+  assert.equal(formatWeight(102.5, "lb"), "102.5 lb");
+  assert.equal(formatWeight(100, "lb"), "100 lb");
+  assert.equal(formatWeight(100.0, "lb"), "100 lb");
+  assert.equal(formatWeight(0, "lb"), "0 lb");
+  assert.equal(formatWeight(102.25, "lb"), "102.3 lb");
+  assert.equal(formatWeight(1000, "lb"), "1,000 lb");
 });
 
 test("volume has thousands separators", () => {
-  assert.equal(formatVolume(12340), "12,340 lb");
-  assert.equal(formatVolume(999), "999 lb");
-  assert.equal(formatVolume(1_234_567), "1,234,567 lb");
-  assert.equal(formatVolume(0), "0 lb");
-  assert.equal(formatVolume(3000.5), "3,000.5 lb");
+  assert.equal(formatVolume(12340, "lb"), "12,340 lb");
+  assert.equal(formatVolume(999, "lb"), "999 lb");
+  assert.equal(formatVolume(1_234_567, "lb"), "1,234,567 lb");
+  assert.equal(formatVolume(0, "lb"), "0 lb");
+  assert.equal(formatVolume(3000.5, "lb"), "3,000.5 lb");
 });
 
 test("-0 and float noise never reach the screen", () => {
-  assert.equal(formatWeight(-0), "0 lb");
-  assert.equal(formatVolume(0.1 + 0.2), "0.3 lb");
+  assert.equal(formatWeight(-0, "lb"), "0 lb");
+  assert.equal(formatVolume(0.1 + 0.2, "lb"), "0.3 lb");
+});
+
+test("kilograms show weights to 0.1 kg and volumes to the whole kilogram", () => {
+  // Worked by hand: lb / 2.20462262.
+  assert.equal(formatWeight(220.5, "kg"), "100 kg"); // 100.017
+  assert.equal(formatWeight(102.3, "kg"), "46.4 kg"); // 46.402
+  assert.equal(formatWeight(102.25, "kg"), "46.4 kg");
+  assert.equal(formatWeight(1000, "kg"), "453.6 kg");
+  assert.equal(formatWeight(0, "kg"), "0 kg");
+  assert.equal(formatWeight(-0, "kg"), "0 kg");
+  assert.equal(formatVolume(12340, "kg"), "5,597 kg"); // 5597.33
+  assert.equal(formatVolume(3000.5, "kg"), "1,361 kg"); // 1361.00
+  assert.equal(formatVolume(0, "kg"), "0 kg");
+});
+
+test("every weight typed in kilograms shows as typed after being stored in pounds", () => {
+  for (let tenths = 0; tenths <= 4535; tenths++) {
+    const kg = tenths / 10;
+    const lb = unitToLb(kg, "kg");
+    assert.equal(lb, Number(lb.toFixed(1)), `${kg} kg is stored to 0.1 lb`);
+    assert.equal(lbToUnit(lb, "kg"), kg);
+  }
+  assert.equal(unitToLb(100, "kg"), 220.5);
+});
+
+test("pounds pass through untouched", () => {
+  for (let tenths = 0; tenths <= 10000; tenths++) {
+    const lb = tenths / 10;
+    assert.equal(lbToUnit(lb, "lb"), lb);
+    assert.equal(unitToLb(lb, "lb"), lb);
+  }
 });
 
 test("durations read as seconds, minutes, or hours and minutes", () => {

@@ -33,9 +33,10 @@ function section(title, items) {
  *
  * @param {{byId: ReadonlyMap<string, import("../core/muscles.js").Worked>}} exercises read on every
  *   `update`, because `ctx.byId` is replaced when the person's own exercises change
+ * @param {import("../core/format.js").Unit} unit the one the view was made with
  * @returns {{el: HTMLElement, update: (view: SummaryView) => void, destroy: () => void}}
  */
-export function createSummaryBody(exercises) {
+export function createSummaryBody(exercises, unit) {
   const el = h("div", null);
   let shown = /** @type {SummaryView | null} */ (null);
   let map = /** @type {ReturnType<typeof createBodyMapPanel> | null} */ (null);
@@ -50,16 +51,16 @@ export function createSummaryBody(exercises) {
   /** Counts the volume up the first time; every later redraw shows the final number. */
   function countUp(/** @type {HTMLElement} */ volume, /** @type {number} */ volumeLb) {
     stopCounting();
-    volume.textContent = formatVolume(volumeLb);
+    volume.textContent = formatVolume(volumeLb, unit);
     const animate = !counted && !prefersReducedMotion();
     counted = true;
     if (!animate) return;
     const start = performance.now();
     const tick = (/** @type {number} */ now) => {
-      volume.textContent = formatVolume(countUpValue(volumeLb, now - start, COUNT_UP_MS));
+      volume.textContent = formatVolume(countUpValue(volumeLb, now - start, COUNT_UP_MS), unit);
       frame = now - start < COUNT_UP_MS ? requestAnimationFrame(tick) : null;
     };
-    volume.textContent = formatVolume(0);
+    volume.textContent = formatVolume(0, unit);
     frame = requestAnimationFrame(tick);
   }
 

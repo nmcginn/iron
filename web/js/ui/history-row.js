@@ -7,9 +7,10 @@ import { btn, h } from "./dom.js";
 /**
  * @param {import("../core/history-view.js").WorkoutListItem} item
  * @param {boolean} waiting is an edit of it still in the save queue? Its numbers are the old ones.
+ * @param {import("../core/format.js").Unit} unit
  */
-export function historyRow(item, waiting) {
-  const row = historyRowView(item);
+export function historyRow(item, waiting, unit) {
+  const row = historyRowView(item, unit);
   return h(
     "a",
     { class: "history-row", href: `#${historyPath(row.id)}`, dataset: { id: row.id } },

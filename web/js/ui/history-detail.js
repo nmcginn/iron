@@ -30,6 +30,7 @@ export function mountHistoryDetail(root, ctx, id) {
   const confirm = createConfirm();
   const error = h("p", { class: "notice notice-error", role: "alert", hidden: true });
   const body = h("div", { class: "detail" });
+  const { unit } = ctx.store.loadPrefs();
   let unmounted = false;
   let stored = /** @type {{workout: Workout, summary: Summary, shared: boolean} | null} */ (null);
   let loadError = /** @type {import("../io/api.js").ApiError | null} */ (null);
@@ -86,7 +87,7 @@ export function mountHistoryDetail(root, ctx, id) {
 
   /** @param {Workout} workout */
   async function startRepeat(workout) {
-    // A phone that has never loaded stats would pre-fill every row with 0 lb.
+    // A phone that has never loaded stats would pre-fill every row with 0.
     if (!ctx.store.loadStats()) await ctx.sync.refreshStats();
     if (unmounted) return;
     const now = ctx.now();
@@ -150,7 +151,7 @@ export function mountHistoryDetail(root, ctx, id) {
    *   have this version yet
    */
   function detail(workout, summary, { waiting = false, shared = null }) {
-    const v = workoutDetailView(workout, summary, ctx.byId);
+    const v = workoutDetailView(workout, summary, ctx.byId, unit);
     const draft = ctx.store.loadEditing();
     const resume = draft?.changed && draft.id === id;
     const del = btn("btn-quiet", deleting ? "Deleting…" : "Delete", onDelete);

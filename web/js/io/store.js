@@ -344,6 +344,15 @@ export function createStore(storage, log = console, session = null) {
       }
     },
 
+    /** Forget the cached view whoever it is for: its text is in the unit that was just changed. */
+    clearSummaryViews() {
+      try {
+        session?.removeItem(KEYS.summary);
+      } catch {
+        // Blocked: then nothing was cached either.
+      }
+    },
+
     /**
      * Keeps only the latest summary: a person looks at one at a time.
      * @param {string} id

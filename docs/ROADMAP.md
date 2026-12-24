@@ -60,24 +60,6 @@ Every task here also does these, so they aren't repeated below:
   - Playwright: steps show in both places. Opening them in the picker leaves the workout unchanged. The file isn't requested until the first tap. A failed load followed by **Try again** works. It works offline with the installed release. ✓ and typing still work with a panel open.
   - The picker's search test still passes under 16 ms, and drawing a page of 60 results isn't visibly slower.
 
-### M21: Show weights in kilograms
-
-- [ ] **A setting shows and takes weights in kilograms everywhere in the app. Storage and the API stay in pounds.**
-  *Needs:* M19 (Settings). Contracts: PLAN § Units and numbers.
-
-  - `web/js/core/prefs.js`: `unit: "lb" | "kg"`, default `"lb"`.
-  - `web/js/core/format.js`: `lbToUnit(weightLb, unit)` and `unitToLb(value, unit)`. `formatWeight` and `formatVolume` take `unit` as a **required** second argument, so `tsc` finds every caller.
-  - `web/js/core/workout.js`: `weightStep(equipment, unit)`, and `nudgeWeight(weightLb, delta, equipment, unit)`, which steps in the unit shown and returns pounds.
-  - `summaryViewModel` and the `history-view.js` functions take `unit`. The cached summary holds finished text, so changing the unit clears it: add `clearSummaryViews()` to the store.
-  - The workout screen's inputs, unit labels and `aria-label`s follow the unit.
-  - **Showing a weight never changes it.** Only typing or stepping writes, and only to the row touched, plus the rows that follow it (D12).
-  - The shared page uses the visitor's own setting, which it reads and never writes. The link-preview card stays in pounds, because the server doesn't know the setting.
-
-  *Acceptance:*
-  - Node: every value from 0 to 453.5 kg in 0.1 steps comes back the same after going to stored pounds and back. The 1,000 lb limit holds for a value typed in kilograms. Steps for cable and for the rest, in both units. 102.3 lb.
-  - Playwright: switch to kg, log a set at 100 kg, and the API receives 220.5 lb. Opening, focusing and leaving a field without typing sends the original pounds. The summary, history, detail and shared page all show kg. Switching back shows the same pounds as before. Changing the unit mid-workout keeps every row and ✓.
-  - `grep` finds no hard-coded `lb` unit text left in `web/js/ui`.
-
 ### M22: Named routines
 
 - [ ] **People can name a list of exercises, like "Push day", and start it from Home in one tap.**
@@ -202,6 +184,7 @@ Every task here also does these, so they aren't repeated below:
 - **M18: Link previews.** Shared links are now `/s/<id>`, which chat apps show as a card: the muscle map, a headline when one was earned, and the muscles in its place when not. New pure crate `tetsu-card`, `preview.rs`, `make card-data`, and two throttled open routes (D41).
 - **M15: Custom exercises.** Make, change and delete your own exercises from the picker, on a tappable body map, offline too. They work like catalog ones everywhere, including shared links and their previews (D42).
 - **M19: Rest timer and a Settings screen.** Ticking a set starts a rest countdown in a bar at the bottom of the workout, with +30 s and Skip, and `#/settings` picks its length or turns it off (D44).
+- **M21: Show weights in kilograms.** Settings has Pounds or Kilograms, for everything the app shows and takes. Storage, the API and link previews stay in pounds. Also: the numbers in the weight and reps boxes are no longer cut off on small and wide screens (D47).
 
 ---
 
