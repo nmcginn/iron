@@ -2,7 +2,7 @@
 
 ## Shape
 
-*As of M18. Update in every PR that adds, moves, or removes a module.*
+*As of M15, which landed after M18. Update in every PR that adds, moves, or removes a module.*
 
 ```
 Cargo.toml                    workspace (edition 2024, lints, size-optimised release profile, `s` + thin LTO)
