@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   editPath,
+  exercisePath,
   historyPath,
   isEditScreen,
   isRoutineScreen,
@@ -34,6 +35,16 @@ test("the paths we build are the ones we parse, whatever is in the id", () => {
     assert.deepEqual(parseRoute(sharePath(id)), { screen: "share", id });
     assert.deepEqual(parseRoute(routinePath(id)), { screen: "routine", id });
     assert.deepEqual(parseRoute(`${routinePath(id)}/add`), { screen: "routine-picker", id });
+  }
+});
+
+test("an exercise's progress is found again from its link, whatever is in the id", () => {
+  for (const exerciseId of ["0007", "c_0193d2c4-7a10-7000-8000-000000000001", "a/b c%"]) {
+    const route = { screen: "progress-exercise", id: "", exerciseId };
+    assert.deepEqual(parseRoute(exercisePath(exerciseId)), route);
+  }
+  for (const path of ["/progress/", "/progress/a/b", "/progress/%E0%A4%A"]) {
+    assert.equal(parseRoute(path).screen, "home", path);
   }
 });
 

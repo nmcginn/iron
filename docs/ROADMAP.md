@@ -60,19 +60,6 @@ Every task here also does these, so they aren't repeated below:
   - Playwright: steps show in both places. Opening them in the picker leaves the workout unchanged. The file isn't requested until the first tap. A failed load followed by **Try again** works. It works offline with the installed release. ✓ and typing still work with a panel open.
   - The picker's search test still passes under 16 ms, and drawing a page of 60 results isn't visibly slower.
 
-### M24: Progress for one exercise
-
-- [ ] **A chart of one exercise over the last year, reached from Progress and from a workout's page.**
-  *Needs:* M23. Contracts: PLAN § Progress.
-
-  - `core/progress.js`: `exerciseSeries(points, exerciseId)` returns `{ measure: "e1rm" | "heaviest" | "reps", points }`, choosing the measure by PLAN's rule.
-  - `#/progress/<exerciseId>` in `core/routes.js` and new `ui/progress-exercise.js`: the line, the same numbers as a list, newest first, and the all-time records from the cached stats.
-  - `ui/progress.js` gains a list of the exercises done in that year, most recent first. Exercise names on `#/history/<id>` link here.
-
-  *Acceptance:*
-  - Node: each measure's rule, including an exercise done only at 13 reps or more, a bodyweight one, and one that is mixed. One point. Two on the same day.
-  - Playwright: from Progress and from history. An exercise never done says so. A deleted custom exercise is titled "Deleted exercise". One point draws a dot, not an empty chart. The points are placed by date, not evenly.
-
 ### M25: Export your data
 
 - [ ] **Settings can save everything a person has logged as a JSON or CSV file.**
@@ -134,6 +121,7 @@ Every task here also does these, so they aren't repeated below:
 - **M22: Named routines.** Name a list of exercises, start it from Home in one tap, or save one from a workout: `/api/routines`, `core/` and `io/synced-list.js` shared with custom exercises, `ui/routine-form.js`, and `ui/start-from.js` shared with Repeat (D46).
 - **M21: Show weights in kilograms.** Settings has Pounds or Kilograms, for everything the app shows and takes. Storage, the API and link previews stay in pounds. Also: the numbers in the weight and reps boxes are no longer cut off on small and wide screens (D47).
 - **M23: Progress.** `#/progress` shows volume per week for the last 12 weeks and sets per muscle for any week of the last 52, from one small point per workout (`GET /api/progress`) (D48).
+- **M24: Progress for one exercise.** `#/progress/<exercise id>` draws an exercise's year as a line, with the same numbers as a list and its all-time records. Reached from a list on Progress and from the names on a past workout (D49).
 
 ---
 

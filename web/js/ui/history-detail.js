@@ -5,7 +5,7 @@
 
 import { formatDay } from "../core/format.js";
 import { historyErrorText, workoutDetailView } from "../core/history-view.js";
-import { editPath, historyPath } from "../core/routes.js";
+import { editPath, exercisePath, historyPath } from "../core/routes.js";
 import { editFrom } from "../core/workout.js";
 import { createConfirm } from "./confirm.js";
 import { btn, h } from "./dom.js";
@@ -153,7 +153,7 @@ export function mountHistoryDetail(root, ctx, id) {
         h(
           "section",
           { class: "card detail-card" },
-          h("h2", null, e.name),
+          h("h2", null, h("a", { href: `#${exercisePath(e.id)}` }, e.name)),
           e.badges.length
             ? h(
                 "p",

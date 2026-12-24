@@ -31,6 +31,14 @@ test("with one value, or none above 0, the axis starts at 0", () => {
   assert.deepEqual(axisSteps(100, 100), [0, 50, 100]);
 });
 
+test("steps are never smaller than the smallest asked for", () => {
+  assert.deepEqual(axisSteps(12, 13, 1), [12, 13]);
+  assert.deepEqual(axisSteps(12, 14, 1), [12, 13, 14]);
+  assert.deepEqual(axisSteps(100, 100.1, 1), [100, 101]);
+  assert.deepEqual(axisSteps(1, 1, 1), [0, 1]);
+  assert.deepEqual(axisSteps(183, 204.7, 1), [180, 190, 200, 210]);
+});
+
 test("a value is placed by its share of the range, and a lone value in the middle", () => {
   assert.equal(place(15, [10, 20], 300), 150);
   assert.equal(place(10, [10, 20], 300), 0);

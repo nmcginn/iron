@@ -71,6 +71,7 @@ test("must_sign_in_only_when_cognito_is_on_nobody_is_signed_in_and_no_workout_is
   assert.equal(mustSignIn(base), true);
   assert.equal(mustSignIn({ ...base, path: "/summary/abc" }), true);
   assert.equal(mustSignIn({ ...base, path: "/routine/abc/add" }), true);
+  assert.equal(mustSignIn({ ...base, path: "/progress/0007" }), true);
   assert.equal(mustSignIn({ ...base, path: "/login" }), false); // already there
   assert.equal(mustSignIn({ ...base, signedIn: true }), false);
   assert.equal(mustSignIn({ ...base, mode: "dev" }), false);

@@ -2,8 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   addWeeks,
+  allTimeRecords,
+  exerciseSeries,
+  exercisesDone,
+  lastYear,
   PROGRESS_WEEKS,
   progressSince,
+  statsBehind,
   weeklySets,
   weeklyVolume,
   weekStart,
@@ -212,4 +217,158 @@ test("a deleted custom exercise adds to volume and to no muscle", () => {
   const range = { weeks: 1, now: Date.parse("2026-12-24T12:00:00Z"), timeZone: "UTC" };
   assert.equal(weeklyVolume(points, range)[0]?.volume_lb, 900);
   assert.deepEqual(weeklySets(points, new Map(), WEEK), []);
+});
+
+/**
+ * @param {string} started_at
+ * @param {Record<string, [e1rm: number | null, heaviest: number | null, reps: number | null]>} done
+ */
+const session = (started_at, done) => ({
+  started_at,
+  volume_lb: 0,
+  exercises: Object.entries(done).map(([exercise_id, [best_e1rm_lb, heaviest_lb, most_reps]]) => ({
+    exercise_id,
+    set_count: 1,
+    heaviest_lb,
+    best_e1rm_lb,
+    most_reps,
+  })),
+});
+
+/** @param {ReturnType<typeof session>[]} points @param {string} [id] */
+const series = (points, id = "a") => {
+  const s = exerciseSeries(points, id, { timeZone: "UTC" });
+  return [s.measure, s.points.map((p) => p.value), s.leftOut];
+};
+
+test("one exercise shows its estimated 1RM, and leaves out a workout without one", () => {
+  const points = [
+    session("2026-12-01T10:00:00Z", { a: [120, 100, null], b: [999, 999, null] }),
+    session("2026-12-03T10:00:00Z", { a: [null, 60, null] }), // 13 reps or more
+    session("2026-12-05T10:00:00Z", { a: [null, null, 20] }), // bodyweight
+    session("2026-12-07T10:00:00Z", { b: [50, 40, null] }), // not this exercise at all
+    session("2026-12-09T10:00:00Z", { a: [130, 100, 15] }),
+  ];
+  assert.deepEqual(series(points), ["e1rm", [120, 130], 2]);
+  // One in the whole year is enough to decide it.
+  assert.deepEqual(series(points.slice(1)), ["e1rm", [130], 2]);
+});
+
+test("done only at 13 reps or more, it shows the heaviest weight", () => {
+  const points = [
+    session("2026-12-01T10:00:00Z", { a: [null, 40, null] }),
+    session("2026-12-03T10:00:00Z", { a: [null, null, 30] }),
+    session("2026-12-05T10:00:00Z", { a: [null, 45, 12] }),
+  ];
+  assert.deepEqual(series(points), ["heaviest", [40, 45], 1]);
+});
+
+test("a bodyweight exercise shows the most reps", () => {
+  const points = [
+    session("2026-12-01T10:00:00Z", { a: [null, null, 12] }),
+    session("2026-12-03T10:00:00Z", { a: [null, null, 13] }),
+  ];
+  assert.deepEqual(series(points), ["reps", [12, 13], 0]);
+});
+
+test("one workout is one point, and an exercise never done has none", () => {
+  const points = [session("2026-12-01T10:00:00Z", { a: [120, 100, null] })];
+  assert.deepEqual(series(points), ["e1rm", [120], 0]);
+  assert.deepEqual(series(points, "b")[1], []);
+  assert.deepEqual(series([])[1], []);
+});
+
+test("points are days apart as they were, and two on one day are both there, in order", () => {
+  const points = [
+    session("2026-12-01T10:00:00Z", { a: [100, 90, null] }),
+    session("2026-12-03T08:00:00Z", { a: [110, 90, null] }),
+    session("2026-12-03T23:30:00Z", { a: [105, 90, null] }),
+    session("2026-12-13T10:00:00Z", { a: [120, 90, null] }),
+  ];
+  const days = (/** @type {string} */ timeZone) => {
+    const all = exerciseSeries(points, "a", { timeZone }).points;
+    return all.map((p) => [p.day - (all[0]?.day ?? 0), p.value]);
+  };
+  assert.deepEqual(days("UTC"), [[0, 100], [2, 110], [2, 105], [12, 120]]); // biome-ignore format: ″
+  // In Tokyo the late one is on the 4th.
+  assert.deepEqual(days(TOKYO), [[0, 100], [2, 110], [3, 105], [12, 120]]); // biome-ignore format: ″
+});
+
+test("the year is 52 weeks with this one, without the day asked for before it", () => {
+  const range = { now: Date.parse("2026-12-24T18:00:00Z"), timeZone: NEW_YORK };
+  const points = ["2025-12-29T04:59:59Z", "2025-12-29T05:00:00Z", "2026-12-24T17:00:00Z"].map((t) =>
+    point(t, 0),
+  );
+  assert.deepEqual(lastYear(points, range), points.slice(1));
+});
+
+test("exercises done are listed once each, by the last time, in the workout's own order", () => {
+  const points = [
+    session("2026-12-01T10:00:00Z", { a: [1, 1, null], b: [1, 1, null] }),
+    session("2026-12-03T10:00:00Z", { c: [1, 1, null], a: [1, 1, null] }),
+  ];
+  assert.deepEqual(exercisesDone(points), [
+    { exercise_id: "c", started_at: "2026-12-03T10:00:00Z" },
+    { exercise_id: "a", started_at: "2026-12-03T10:00:00Z" },
+    { exercise_id: "b", started_at: "2026-12-01T10:00:00Z" },
+  ]);
+  assert.deepEqual(exercisesDone([]), []);
+});
+
+const STATS = {
+  exercises: {
+    a: {
+      last_done_at: "2026-12-01T10:00:00Z",
+      best_e1rm_lb: { value: 150 },
+      heaviest_lb: { value: 120 },
+      best_volume_lb: { value: 3000 },
+      most_reps: null,
+    },
+  },
+};
+
+test("records are the all-time ones, not the best of the year, and only the kinds there are", () => {
+  const points = [session("2026-12-01T10:00:00Z", { a: [140, 110, null] })];
+  assert.deepEqual(allTimeRecords(STATS, points, "a"), [
+    { kind: "e1rm", value: 150 },
+    { kind: "heaviest", value: 120 },
+    { kind: "volume", value: 3000 },
+  ]);
+  assert.deepEqual(allTimeRecords(STATS, points, "b"), []);
+});
+
+test("a copy of the stats that is behind never shows a record lower than the chart does", () => {
+  const points = [
+    session("2026-12-01T10:00:00Z", { a: [140, 110, null] }),
+    session("2026-12-03T10:00:00Z", { a: [160, 110, 20] }), // from another phone
+  ];
+  assert.deepEqual(allTimeRecords(STATS, points, "a"), [
+    { kind: "e1rm", value: 160 },
+    { kind: "heaviest", value: 120 },
+    { kind: "volume", value: 3000 },
+    { kind: "reps", value: 20 },
+  ]);
+});
+
+test("without stats there are no all-time records to show, whatever the year has", () => {
+  const points = [session("2026-12-01T10:00:00Z", { a: [140, 110, null] })];
+  assert.equal(allTimeRecords(null, points, "a"), null);
+});
+
+test("stats are behind when missing, or older than the last workout with the exercise", () => {
+  const done = session("2026-12-01T10:00:00Z", { a: [140, 110, null] });
+  const later = session("2026-12-01T10:00:00.5Z", { a: [140, 110, null], b: [1, 1, null] });
+  assert.equal(statsBehind(null, [], "a"), true);
+  assert.equal(statsBehind(STATS, [], "a"), false);
+  assert.equal(statsBehind(STATS, [done], "a"), false);
+  assert.equal(statsBehind(STATS, [done, later], "a"), true);
+  assert.equal(statsBehind(STATS, [done, later], "b"), true); // never heard of it
+  assert.equal(statsBehind(STATS, [done, later], "c"), false);
+});
+
+test("an id that is also the name of something in JavaScript is just an unknown exercise", () => {
+  for (const id of ["constructor", "__proto__"]) {
+    assert.deepEqual(allTimeRecords(STATS, [], id), []);
+    assert.deepEqual(series([], id)[1], []);
+  }
 });

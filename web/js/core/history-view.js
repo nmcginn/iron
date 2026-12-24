@@ -16,7 +16,7 @@ import { count, recordDetail, setText } from "./summary-view.js";
  * @typedef {{
  *   date: string, time: string, duration: string, sets: string,
  *   volume: string | null, isRecord: boolean, notes: string,
- *   exercises: {name: string, sets: string[], badges: string[]}[],
+ *   exercises: {id: string, name: string, sets: string[], badges: string[]}[],
  * }} WorkoutDetail `volume` is null until the server has worked it out
  */
 
@@ -74,6 +74,7 @@ export function workoutDetailView(workout, summary, catalogById, unit, when) {
     isRecord: summary?.is_volume_record ?? false,
     notes: workout.notes,
     exercises: workout.exercises.map((e) => ({
+      id: e.exercise_id,
       name: exerciseName(e.exercise_id, catalogById),
       sets: e.sets.map((s) => setText(s, unit)),
       badges: [

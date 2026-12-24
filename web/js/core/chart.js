@@ -3,17 +3,21 @@
 /** @typedef {readonly [low: number, high: number]} Range */
 
 const ROUND = [1, 2, 5, 10];
+const PARTS = 4; // about how many steps an axis is split into
 
 /**
  * @param {number} low
  * @param {number} high
- * @param {number} [parts] about how many steps to split it into
+ * @param {number} [smallest] never a smaller step than this. 1 for a line, or half a rep would be
+ *   on the axis and a difference of 0.1 would look like a cliff
  * @returns {number[]} evenly spaced round numbers that reach from `low` or below to `high` or
  *   above. With nothing between the two, they start at 0.
  */
-export function axisSteps(low, high, parts = 4) {
-  if (high === low) return high === 0 ? [0] : axisSteps(Math.min(0, high), Math.max(0, high));
-  const raw = (high - low) / parts;
+export function axisSteps(low, high, smallest = 0) {
+  if (high === low) {
+    return high === 0 ? [0] : axisSteps(Math.min(0, high), Math.max(0, high), smallest);
+  }
+  const raw = Math.max((high - low) / PARTS, smallest);
   const size = 10 ** Math.floor(Math.log10(raw));
   const step = size * (ROUND.find((n) => n * size >= raw) ?? 10);
   // The tiny amounts and the rounding are because 0.3 / 0.05 is 5.999999999999999.
