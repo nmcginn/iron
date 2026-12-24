@@ -336,3 +336,10 @@ The details below are *planning defaults*: chosen while writing the tasks, witho
 - **Routines hold exercises only, no target sets or weights.** Targets would be the start of programs, which PLAN rules out, and the last session's sets are already the target.
 - **Charts are worked out on the phone from one point per workout.** The server doesn't know the time zone, so it can't say which week a Sunday-night workout belongs to.
 - **Light theme has no switch.** It follows the phone, and comes last so that it is checked against every screen once.
+
+### 45. Exercise instructions (M20)
+
+- **Every exercise in the catalog gets a button, and a test makes that true.** Which ids have steps is only in the 500 KB file, which nothing may load before the first tap. All 1,046 have them, and `catalog.test.js` fails if a regenerated catalog has one that doesn't. The alternative was a flag on each exercise in `exercises.json`, a change to its contract to say the same thing 1,046 times. If the two files ever disagree on a phone, the panel says there are no steps.
+- **A screen keeps its open panels and puts the same ones back when it redraws.** Remembering only which were open would load and draw them again, and a load under way would finish in a panel nobody can see.
+- **Loading gives up after 20 seconds.** On one bar of signal a request can hang for good, and Try again is better than waiting.
+- **The arrow on the button is on the card only.** There the button sits beside plain text of the same colour. In the picker it stands where Edit does, and drawing the arrow 60 times made a page of results about a third slower to draw.

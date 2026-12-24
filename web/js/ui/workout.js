@@ -21,6 +21,7 @@ import { muscleLoad } from "../core/muscles.js";
 import { createBodyMapPanel } from "./bodymap.js";
 import { createConfirm } from "./confirm.js";
 import { btn, h } from "./dom.js";
+import { createHowTos } from "./how-to.js";
 
 /** @typedef {import("../core/workout.js").ActiveWorkout} ActiveWorkout */
 
@@ -42,6 +43,7 @@ export function mountWorkout(root, ctx, slot) {
   let rows = [];
   const cards = h("div", { class: "cards" });
   const map = createBodyMapPanel();
+  const howTo = createHowTos();
   const error = h("p", { class: "notice notice-error", role: "alert", hidden: true });
   const confirm = createConfirm();
   const timer = h("span", { class: "timer", "aria-label": "Time since you started" });
@@ -179,6 +181,7 @@ export function mountWorkout(root, ctx, slot) {
     current.exercises.forEach((ex, ei) => {
       const info = ctx.byId.get(ex.exercise_id);
       const name = exerciseName(ex.exercise_id, ctx.byId);
+      const steps = info && howTo(info);
       /** @type {typeof rows[number]} */
       const exRows = [];
       const list = h("ol", { class: "sets" });
@@ -225,7 +228,14 @@ export function mountWorkout(root, ctx, slot) {
               "div",
               null,
               h("h2", null, name),
-              info ? h("p", { class: "dim" }, info.equipment) : null,
+              info
+                ? h(
+                    "div",
+                    { class: "row" },
+                    h("p", { class: "dim" }, info.equipment),
+                    steps?.button,
+                  )
+                : null,
             ),
             h(
               "div",
@@ -250,6 +260,7 @@ export function mountWorkout(root, ctx, slot) {
               ),
             ),
           ),
+          steps?.panel,
           list,
           btn(
             "btn-secondary",

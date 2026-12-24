@@ -70,22 +70,6 @@ Every task here also does these, so they aren't repeated below:
     - With storage failing only for `tetsu.rest.v1`, the set is still saved and no error shows.
   - The bar's buttons are at least 48 px tall and the countdown at least 20 px.
 
-### M20: Exercise instructions
-
-- [ ] **A "How to" button in the picker and on the workout card shows an exercise's steps.**
-  *Needs:* nothing open. Contracts: PLAN § Exercise instructions.
-
-  - `web/js/io/catalog.js`: `loadInstructions()`, returning `{ ok: true, value } | { ok: false, message }`. It fetches `data/instructions.json` once per visit and remembers a success, never a failure. Nothing loads it before the first tap, because it is about 500 KB.
-  - New `web/js/ui/how-to.js`: the button and the panel it opens in place, with loading, failed (**Try again**) and loaded states. Both screens use it.
-  - `web/js/ui/picker.js`: beside the result, in the place custom exercises have **Edit**. Tapping it never adds the exercise. Results stay one tap to pick.
-  - `web/js/ui/workout.js`: on the line with the equipment, not among the move and remove buttons, which already fill the row at 380 px. An open panel stays open when cards are rebuilt (add set, reorder).
-  - Custom and deleted exercises get no button. Neither does an id with no steps.
-
-  *Acceptance:*
-  - Node: `loadInstructions` fetches once for two calls, tries again after a failure, and treats a malformed file as a failure.
-  - Playwright: steps show in both places. Opening them in the picker leaves the workout unchanged. The file isn't requested until the first tap. A failed load followed by **Try again** works. It works offline with the installed release. ✓ and typing still work with a panel open.
-  - The picker's search test still passes under 16 ms, and drawing a page of 60 results isn't visibly slower.
-
 ### M21: Show weights in kilograms
 
 - [ ] **A setting shows and takes weights in kilograms everywhere in the app. Storage and the API stay in pounds.**
@@ -227,6 +211,7 @@ Every task here also does these, so they aren't repeated below:
 - **M17: Share a workout by public link.** Share, Send, Copy and Stop on the summary and history detail, the signed-out `#/share/<id>` page, the three sharing routes with their own `SharedWorkout` reply, and a throttled public route in `infra/app` (D38, D40).
 - **M18: Link previews.** Shared links are now `/s/<id>`, which chat apps show as a card: the muscle map, a headline when one was earned, and the muscles in its place when not. New pure crate `tetsu-card`, `preview.rs`, `make card-data`, and two throttled open routes (D41).
 - **M15: Custom exercises.** Make, change and delete your own exercises from the picker, on a tappable body map, offline too. They work like catalog ones everywhere, including shared links and their previews (D42).
+- **M20: Exercise instructions.** A **How to** button in the picker and on the workout card opens an exercise's steps in place, from `data/instructions.json`, fetched on the first tap and there offline in the installed app (D45).
 
 ---
 

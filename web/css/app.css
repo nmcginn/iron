@@ -219,6 +219,15 @@ button,
   margin: 0;
 }
 
+.card-head .row {
+  align-items: center;
+  margin-bottom: calc(-1 * var(--space-1));
+}
+
+.card-head .result-side {
+  padding: 0;
+}
+
 .card-actions {
   display: flex;
   flex: none;
@@ -392,13 +401,14 @@ textarea,
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   min-height: 56px;
   padding: var(--space-2) var(--space-3);
   border: 0;
-  border-bottom: 1px solid var(--border);
   background: transparent;
   text-align: left;
+  overflow-wrap: anywhere;
 }
 
 .result-name {
@@ -410,22 +420,38 @@ textarea,
   font-size: 0.8rem;
 }
 
-/* One of their own exercises: the result, and Edit beside it. */
+/* The result, How to or Edit beside it, and the steps below. */
 .result-row {
   display: flex;
+  flex-wrap: wrap;
   border-bottom: 1px solid var(--border);
 }
 
-.result-row .result {
-  flex: 1;
-  min-width: 0;
-  border-bottom: 0;
-  overflow-wrap: anywhere;
-}
-
-.result-edit {
+.result-side {
   flex: none;
   padding: 0 var(--space-3);
+}
+
+/* ---- How to ---- */
+.card-head [aria-expanded]::after {
+  content: "\a0▾";
+}
+
+.card-head [aria-expanded="true"]::after {
+  content: "\a0▴";
+}
+
+.how-to {
+  flex: 100%;
+  padding: 0 var(--space-3);
+}
+
+.how-to ol {
+  padding-left: var(--space-3);
+}
+
+.how-to li {
+  padding: var(--space-1) 0;
 }
 
 /* ---- Exercise form ---- */

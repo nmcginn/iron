@@ -1,7 +1,7 @@
 // Exercise picker. Search is core's `searchExercises`; this file draws what it returns, one
 // page at a time, because building 1,000 buttons per keystroke is slower than the search.
 
-import { EQUIPMENT, isCustomId } from "../core/custom-exercises.js";
+import { EQUIPMENT } from "../core/custom-exercises.js";
 import { REGIONS } from "../core/regions.js";
 import { muscleLoad } from "../core/muscles.js";
 import { NEW_EXERCISE } from "../core/routes.js";
@@ -9,6 +9,7 @@ import { searchExercises } from "../core/search.js";
 import { addExercise } from "../core/workout.js";
 import { createBodyMapPanel } from "./bodymap.js";
 import { btn, h } from "./dom.js";
+import { createHowTos } from "./how-to.js";
 
 const DEBOUNCE_MS = 50;
 const PAGE = 60;
@@ -44,6 +45,7 @@ export function mountPicker(root, ctx, slot) {
   };
   const list = h("div", { class: "results" });
   const map = createBodyMapPanel();
+  const howTo = createHowTos();
   const loadOfWorkout = () =>
     muscleLoad(
       initial.exercises.map((e) => e.exercise_id),
@@ -127,8 +129,12 @@ export function mountPicker(root, ctx, slot) {
     ctx.navigate(`${slot.pickerPath}/${encodeURIComponent(exerciseId)}`);
   }
 
-  /** @param {import("../io/catalog.js").Exercise} e @param {boolean} inWorkout */
-  function result(e, inWorkout) {
+  /**
+   * @param {import("../io/catalog.js").Exercise} e
+   * @param {boolean} inWorkout
+   * @param {string} [section] an exercise can be under Recent and in the list below it
+   */
+  function result(e, inWorkout, section) {
     const regions = e.primary.map((r) => REGION_LABEL.get(r) ?? r).join(", ");
     const pickIt = h(
       "button",
@@ -147,8 +153,9 @@ export function mountPicker(root, ctx, slot) {
       h("span", { class: "dim" }, `${e.equipment} · ${regions}`),
       ...(inWorkout ? [h("span", { class: "tag" }, "In workout")] : []),
     );
-    if (!isCustomId(e.id)) return pickIt;
-    const edit = btn("btn-quiet result-edit", "Edit", () => openForm(e.id));
+    const steps = howTo(e, section);
+    if (steps) return h("div", { class: "result-row" }, pickIt, steps.button, steps.panel);
+    const edit = btn("btn-quiet result-side", "Edit", () => openForm(e.id));
     edit.setAttribute("aria-label", `Edit ${e.name}`);
     return h("div", { class: "result-row" }, pickIt, edit);
   }
@@ -160,7 +167,10 @@ export function mountPicker(root, ctx, slot) {
     const { recent, results } = searchExercises(ctx.catalog, query, { equipment, stats });
     list.replaceChildren();
     if (recent.length > 0) {
-      list.append(h("h2", null, "Recent"), ...recent.map((r) => result(r, inWorkout.has(r.id))));
+      list.append(
+        h("h2", null, "Recent"),
+        ...recent.map((r) => result(r, inWorkout.has(r.id), "recent")),
+      );
     }
     const heading = query.trim()
       ? `${results.length} result${results.length === 1 ? "" : "s"}`

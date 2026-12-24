@@ -64,6 +64,7 @@ const PRECACHE = [
   "js/ui/history-row.js",
   "js/ui/history.js",
   "js/ui/home.js",
+  "js/ui/how-to.js",
   "js/ui/login.js",
   "js/ui/pending.js",
   "js/ui/picker.js",
