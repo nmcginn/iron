@@ -7,7 +7,12 @@ export default defineConfig({
   testDir: "tests/e2e",
   outputDir: "test-results",
   reporter: "list",
-  use: { baseURL: "http://127.0.0.1:4173", trace: "off", launchOptions: { executablePath } },
+  use: {
+    baseURL: "http://127.0.0.1:4173",
+    trace: "off",
+    launchOptions: { executablePath },
+    colorScheme: "dark", // Playwright's own default is light; theme.spec.js covers that one
+  },
   webServer: {
     command: "cargo run --bin tetsu-local -- --port 4173",
     url: "http://127.0.0.1:4173/api/health",

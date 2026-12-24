@@ -43,7 +43,7 @@ web/                          served as-is; no build step
   config.js                   runtime config (dev default; overwritten at deploy)
   manifest.webmanifest, icons/   what a phone needs to install the app; PNGs rendered from icon.svg (M14)
   sw.js                       service worker: one cache per release, precache list, routing; stamped at deploy, imports nothing (M14, D37)
-  css/app.css                 :root design tokens + all styles
+  css/app.css                 :root design tokens, the light theme's colours (M26) + all styles
   data/exercises.json         generated catalog, committed (M2)
   data/instructions.json      generated English steps, fetched on the first How to tap (M2, M20)
   js/main.js                  boot, `ctx` and the hash router (M5; sets body[data-ready])
@@ -52,7 +52,7 @@ web/                          served as-is; no build step
 M15), routines.js, and synced-list.js, which does the work for both (M22)
   js/ui/                      dom.js (h, btn, svg), home, workout, picker, pending (banner), summary (which state to show, M5), summary-body (the summary itself, for any screen that has one, M16); bodymap, body-data (M6); login (M11); history, history-detail, history-row, confirm (the ask-before-deleting panel), share-panel (Share, Send, Copy and Stop, on the summary and history-detail) and share (the public page) (M17); slot (which workout the workout screen and picker work on: in progress or being edited, M13; or a routine, M22); update-banner (M14); exercise-form (make, change or delete an exercise, M15); how-to (the How to button and its panel, for the picker and the workout card, M20); routine-form (the same for a routine) and start-from (what Repeat and a routine share: the question, the stats, the new workout) (M22); rest-bar (the countdown on the workout screen) and settings (M19); progress and chart (SVG from core/chart.js) (M23), progress-exercise (one exercise) and progress-page (loading and failing, for both; M24); export-panel (Export data, in settings) (M25)
 tests/
-  js/                         node --test: core units, boundary, budget, catalog, infra-guard (M9; also pins the open API routes, M17), deploy and write-config (M12: workflow, runbook and .tf names agree), pwa and updates (M14)
+  js/                         node --test: core units, boundary, budget, catalog, infra-guard (M9; also pins the open API routes, M17), deploy and write-config (M12: workflow, runbook and .tf names agree), pwa and updates (M14), css and theme-colors.js (both themes' tokens and their contrast, for css.test and e2e; M26)
   e2e/                        Playwright specs against tetsu-local; fixtures.js gives each test its own dev user (M5); release-server.js plays the deployed site, stamped and able to publish a new release (M14)
 tools/                        build-catalog.mjs + catalog-lib.mjs (M2; `make catalog`); write-config.mjs + write-config-lib.mjs (M12; deploy-time web/config.js from tofu outputs); write-version.mjs + write-version-lib.mjs (deploy-time version stamp) and render-icons.mjs (`make icons`) (M14); export-card-data.mjs + card-data-lib.mjs (`make card-data`, M18)
 infra/

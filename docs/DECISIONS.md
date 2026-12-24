@@ -391,3 +391,13 @@ The details below are *planning defaults*: chosen while writing the tasks, witho
 - **A phone gets the share sheet and a computer a plain download,** told apart by touch being the main way to point. A Mac's share sheet has nothing that saves a file. If the browser refuses to share the file, which `canShare` can't predict, it is downloaded.
 - **The phone notes what is waiting before it asks the server.** A workout saved while the answer is on its way leaves the queue and can be missing from the answer, so looking afterwards would lose it. The server's read is strongly consistent for the same reason, at twice the capacity: a few years of workouts still fit in the table's saved-up burst.
 - **One unreadable item means no file,** and the message says so. A backup with a gap would be found out only when it is needed.
+
+### 51. Light theme (M26)
+
+- **The accent is a darker orange with white on it.** The dark theme's `#ff6a1a` reaches only 2.9:1 on white, and text needs 4.5:1. White on the three filled buttons (main, delete and ticked ✓) needs one token, `--accent-text`, as the dark theme's near-black does.
+- **Delete is crimson in light.** The orange had to get darker, and next to it an ordinary dark red looked the same.
+- **The page is light grey and the cards are white,** with a stronger border than white on white would need, so boxes and steppers stand out as much as they do in dark.
+- **The page a shared link opens first follows the phone too** (`preview.rs`), with its own copy of four colours, which a test compares. It would otherwise flash dark before a light app.
+- **The preview card reads the first `:root` only.** Otherwise a token removed from the dark theme would quietly be replaced by the light one, and the card would mix the two.
+- **The dark theme looks as it did,** apart from the ✕ in the search box and the scrollbars. `color-scheme` makes the browser draw those for a dark page now.
+- **`--hint`, for the example text in an empty box, is set in light only.** Some browsers' own grey is too pale on white. In dark each browser keeps its own. In Chrome that reaches 3.4:1 and not 4.5:1; the maintainer finds it legible and chose to leave it.

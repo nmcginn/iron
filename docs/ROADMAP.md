@@ -14,8 +14,8 @@ If a task is larger than one PR, land the smallest **complete** slice: one the m
 
 Update this at the end of every session.
 
-- Current: the MVP is done and live. M0 to M18 have merged, and every merge to `master` that passes CI deploys (`AUTO_DEPLOY` is on), so `master` is production. A person can log a workout with or without a signal, see a summary with records and a muscle map, make their own exercises, go back over past workouts, and share one by a public link.
-- Next up: M20 to M26 in order, skipping any that already have an open pull request. The maintainer chose these features on 2026-12-24 (D43).
+- Current: M0 to M26 have merged: the MVP, and the features the maintainer chose on 2026-12-24 (D43). Every merge to `master` that passes CI deploys (`AUTO_DEPLOY` is on), so `master` is production.
+- Next up: nothing is scheduled. The maintainer picks what comes next from **Ideas**, at the end of this file, and moves it into **Open**. Until then there is no task to start: a night with no review feedback to address opens no pull request.
 - Waiting on review: none from the loop.
 - Maintainer to-dos. None of these block the loop. M15 to M18 are deployed, so all of them can be done now:
   - Confirm the two smoke-test items not yet reported (`docs/DEPLOY.md` step 7): a second workout's summary compares against the first, and a set logged with the network off survives a reload.
@@ -23,6 +23,7 @@ Update this at the end of every session.
   - Send a shared link in the chat apps you use and check the card appears (`docs/DEPLOY.md` step 7). No test here can do that.
   - Make an exercise on one phone and check it appears on another signed in to the same account (`docs/DEPLOY.md` step 7). It is the first use of those items in the real table.
   - Try the installed app on a real phone, which no test here can do (`docs/DEPLOY.md` step 7, the two items about a phone and a later deploy).
+  - Do the rest of step 7's list for M19 to M26, from the rest timer to the light theme. Most of it needs a real phone.
   - Make sure the routine's cloud environment allows `registry.opentofu.org`, which `tofu init` needs.
 
 ## Open questions for the maintainer
@@ -35,31 +36,14 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 
 ## Open
 
-Seven features the maintainer picked on 2026-12-24 (D43): first what helps during a workout, then what helps between them. The contracts are in PLAN, in the sections each task names.
+Nothing right now. The maintainer moves an idea here to schedule it.
 
 Every task here also does these, so they aren't repeated below:
 
 - Add new files to `PRECACHE` in `web/sw.js` and to `docs/ARCHITECTURE.md`.
 - Add a smoke test to `docs/DEPLOY.md` step 7 for anything a test here can't prove.
-- Keep `web/css/app.css` under 15 KB. It was 11.4 KB when these were planned, and all eight tasks share what is left. Reuse existing classes first. If a task can't fit, ask an open question; don't raise the cap.
+- Keep `web/css/app.css` under 15 KB. It is 14.3 KB after M26, so there is room for about 680 more bytes. Reuse existing classes first. If a task can't fit, ask an open question; don't raise the cap.
 - Check every new screen and control at 320, 380 and 1280 px.
-
-### M26: Light theme
-
-- [ ] **The app follows the phone's light or dark setting.**
-  *Needs:* M19 to M25, so every screen is there to check. Contracts: PLAN § Look and feel.
-
-  - `web/css/app.css`: a second `:root` block inside `@media (prefers-color-scheme: light)` that overrides **colour tokens only**, after the dark one. Add `color-scheme: dark light`. No other rule changes: if one has to, a token is missing.
-  - The orange that works on dark is too pale for text on white, so light needs a darker accent, and probably white text on it.
-  - `web/index.html`: one `theme-color` per scheme, using `media`. The manifest takes only one, and stays dark.
-  - `tests/js/css.test.js` strips only the first `:root`. Make it allow the light block, and nothing else.
-  - `tools/card-data-lib.mjs` takes the first match for each token. The preview card must stay dark: add a test that says so.
-  - Playwright's default is light, so set `colorScheme: "dark"` in `playwright.config.js` to keep the existing screenshots as they are, and add a light run of its own.
-
-  *Acceptance:*
-  - Node: both themes define every colour token. In both, text, dim text, accent, error and button text reach 4.5:1 against what they sit on, and the three muscle colours can be told apart from each other and the background (3:1 for main against unlit).
-  - Playwright: a light screenshot of every screen, and the PR says what each shows. Changing the scheme with the app open changes it without a reload, and an in-progress workout is untouched.
-  - `make card-data` changes nothing.
 
 ---
 
@@ -93,6 +77,7 @@ Every task here also does these, so they aren't repeated below:
 - **M25: Export your data.** Settings makes a CSV and a JSON file of everything a person has, with what this phone hasn't saved yet in them: `GET /api/export`, `core/export.js`, and `ui/export-panel.js`, which shares on a phone and downloads on a computer (D50).
 - **M20: Exercise instructions.** A **How to** button in the picker and on the workout card opens an exercise's steps in place, from `data/instructions.json`, fetched on the first tap and there offline in the installed app (D45).
 - **M24: Progress for one exercise.** `#/progress/<exercise id>` draws an exercise's year as a line, with the same numbers as a list and its all-time records. Reached from a list on Progress and from the names on a past workout (D49).
+- **M26: Light theme.** The app follows the phone's light or dark setting, live: a second set of colour tokens in `app.css` and nothing else, with contrast tested in both themes from the tokens and on every screen. The installed app's splash screen and the link-preview card stay dark (D51).
 
 ---
 

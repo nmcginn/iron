@@ -407,7 +407,7 @@ Base path is `/api`, all JSON in snake_case. Every route except `GET /api/health
 ### Look and feel
 
 - Dark theme, steel greys with one hot accent (molten orange). All colours, spacing and radii are CSS custom properties in `web/css/app.css`'s `:root`. No literal colours anywhere else.
-- A light theme follows the phone's setting (M26). It overrides colour tokens and nothing else, and there is no switch in the app. Text reaches 4.5:1 in both. The installed app's splash screen and the link-preview card stay dark.
+- A light theme follows the phone's setting (M26). It overrides colour tokens and nothing else, and there is no switch in the app. Text reaches 4.5:1 in both, except the example text in an empty box in dark, which is the browser's own grey (D51). The installed app's splash screen and the link-preview card stay dark.
 - Mobile first: designed at 380 px wide, and it must also look intentional at 1280 px (centred column, max-width 560 px). No horizontal scrolling at 320 px.
 - Touch targets are at least 44×44 CSS px. Steppers and ✓ are at least 48 px tall. Number text is at least 20 px.
 - System font stack. No web fonts, so first paint never waits on a font.

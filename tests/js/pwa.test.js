@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { test } from "node:test";
 import { stampVersion, VERSIONED_FILES } from "../../tools/write-version-lib.mjs";
+import { THEMES } from "./theme-colors.js";
 
 const read = (/** @type {string} */ p) => readFileSync(join("web", p), "utf8");
 const sw = read("sw.js");
@@ -24,9 +25,6 @@ function pngSize(path) {
   assert.equal(bytes.subarray(1, 4).toString("latin1"), "PNG", `${path} is not a PNG`);
   return `${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`;
 }
-
-/** @param {string} name a custom property in :root */
-const token = (name) => css.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{6});`))?.[1];
 
 test("the service worker saves every file in web/, so a new module can't be forgotten", () => {
   const list = sw.match(/const PRECACHE = \[([\s\S]*?)\];/)?.[1] ?? "";
@@ -50,10 +48,23 @@ test("the manifest has everything a phone needs to install the app", () => {
   assert.equal(manifest.display, "standalone");
   assert.equal(manifest.start_url, "./");
   assert.equal(manifest.scope, "./");
-  assert.equal(manifest.theme_color, token("bg"));
-  assert.equal(manifest.background_color, token("bg"));
-  assert.ok(html.includes(`<meta name="theme-color" content="${token("bg")}">`));
+  // It takes only one of each, so the splash screen is dark in both themes.
+  assert.equal(manifest.theme_color, THEMES.dark.bg);
+  assert.equal(manifest.background_color, THEMES.dark.bg);
   assert.ok(html.includes('<link rel="manifest" href="manifest.webmanifest">'));
+});
+
+test("the browser's own bar is the colour of the page, in both themes", () => {
+  // The page a shared link opens first has its own copy of the colours: it is up for a moment.
+  const linkPage = readFileSync("crates/tetsu-api/src/preview.rs", "utf8");
+  for (const [scheme, { bg, text }] of Object.entries(THEMES)) {
+    const tag = `<meta name="theme-color" content="${bg}" media="(prefers-color-scheme: ${scheme})">`;
+    assert.ok(html.includes(tag), tag);
+    assert.ok(linkPage.includes(tag), tag);
+    const look = `background: ${bg}; color: ${text}`;
+    assert.ok(linkPage.includes(look), `preview.rs has no "${look}"`);
+  }
+  assert.equal(html.match(/name="theme-color"/g)?.length, 2);
 });
 
 test("the manifest's icons exist at the sizes it declares, one of them maskable", () => {

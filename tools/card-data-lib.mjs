@@ -33,8 +33,11 @@ function colorOf(css, token) {
 
 /** @param {string} css the text of web/css/app.css @returns {string} the whole JSON file */
 export function cardData(css) {
+  // The first :root is the dark theme, and the card is dark in both. Looking further would find the
+  // light theme's value for a token that is missing here.
+  const dark = css.match(/:root\s*\{[^}]*\}/)?.[0] ?? "";
   const colors = Object.fromEntries(
-    Object.entries(COLORS).map(([name, token]) => [name, colorOf(css, token)]),
+    Object.entries(COLORS).map(([name, token]) => [name, colorOf(dark, token)]),
   );
   const view = (/** @type {"front" | "back"} */ side) => ({
     base: BODY.base[side],
