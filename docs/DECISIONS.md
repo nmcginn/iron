@@ -326,12 +326,13 @@ The maintainer asked for previews and chose the muscle map from five mocked-up d
 
 With the MVP live, the maintainer picked seven features on 2026-12-24: rest timer, exercise instructions, kg display, named routines, progress charts, data export and a light theme. Gym-floor features go first. Weight suggestions, warm-up sets, Titan modes and Sign in with Apple were offered and stay in Ideas.
 
+**Sets per muscle count a secondary muscle as half a set.** The maintainer decided this on 2026-12-24, replacing a planning default that counted main muscles only. Compound exercises make up much of their training, and counting only the main muscle would understate what the others did.
+
 The details below are *planning defaults*: chosen while writing the tasks, without asking. The maintainer may overrule any of them before its task is built.
 
 - **Rest is on by default, at 1:30, with one length for every exercise.** Per-exercise lengths would need a setting on every card. No sound and no notification (PLAN § Rest timer says why).
 - **Preferences stay on the phone.** Syncing them would need a new item and rules for conflicts, to save one or two taps on a new phone.
 - **Kilogram steps are 0.5 for cable and 2.5 for the rest.** The Titan's own step in kilograms hasn't been checked.
 - **Routines hold exercises only, no target sets or weights.** Targets would be the start of programs, which PLAN rules out, and the last session's sets are already the target.
-- **Sets per muscle count main muscles only.** Counting secondary ones as a half is common, but gives numbers like 7.5 that nobody can check against what they did.
 - **Charts are worked out on the phone from one point per workout.** The server doesn't know the time zone, so it can't say which week a Sunday-night workout belongs to.
 - **Light theme has no switch.** It follows the phone, and comes last so that it is checked against every screen once.

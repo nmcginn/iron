@@ -146,7 +146,7 @@ Every task here also does these, so they aren't repeated below:
   - `GET /api/progress?since=`. A missing or malformed `since` is a 400.
 
   **Client**
-  - `core/progress.js`: `weekStart(iso, { timeZone })` (Monday), `weeklyVolume(points, { weeks, now, timeZone })` with empty weeks as 0, and `weeklySets(points, byId, { week, timeZone })`, most first.
+  - `core/progress.js`: `weekStart(iso, { timeZone })` (Monday), `weeklyVolume(points, { weeks, now, timeZone })` with empty weeks as 0, and `weeklySets(points, byId, { week, timeZone })`, most first, with a secondary muscle counting half a set.
   - `core/chart.js`: pure geometry (bar rectangles, line points, round axis steps). M24 uses it too.
   - `ui/chart.js`: SVG from that geometry. No chart library.
   - `ui/progress.js`, route `#/progress`, linked from Home. Volume for the last 12 weeks as bars, then sets per muscle for one week, starting with this one, with previous and next.
@@ -154,7 +154,7 @@ Every task here also does these, so they aren't repeated below:
 
   *Acceptance:*
   - Rust: a property test that the best e1RM, heaviest and most reps over all points equal `Stats::rebuild`'s. The route: a new account gets an empty list, bad `since`, another user's data never appears. The key bound includes a workout started exactly at `since`.
-  - Node: a workout at 11 pm Sunday falls in different weeks in two time zones. A week with a clock change. Weeks across New Year. An empty week. A muscle that is secondary doesn't count. A deleted custom exercise adds to volume and to no muscle.
+  - Node: a workout at 11 pm Sunday falls in different weeks in two time zones. A week with a clock change. Weeks across New Year. An empty week. Three sets of an exercise add 3 to its primary muscles and 1.5 to its secondary ones, and a muscle that is primary in one exercise and secondary in another gets the sum. A deleted custom exercise adds to volume and to no muscle.
   - Playwright: numbers match a hand-worked example, which the PR shows. Empty account, offline, and a 500 then **Try again**. Every value is also there as text, not only as a bar. kg.
 
 ### M24: Progress for one exercise

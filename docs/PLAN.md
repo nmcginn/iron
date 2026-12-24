@@ -218,7 +218,7 @@ A routine is a name and an ordered list of exercises. It holds no sets, weights 
 - **The server sends one small point per workout and the phone draws the charts.** Weeks depend on the person's time zone, which the server doesn't know. The numbers in each point come from the same code as records.
 - **It covers the last 52 weeks.** Weeks start on Monday, in the phone's time zone.
 - **Volume per week** is Σ volume of the workouts that started in it, for the last 12 weeks. A week with none is a 0, not a gap.
-- **Sets per muscle** counts each saved set once for every **primary** region of its exercise. Secondary regions don't count, and the screen says so.
+- **Sets per muscle** counts each saved set as 1 for every **primary** region of its exercise and 0.5 for every **secondary** one, and the screen says so. Totals show a half when there is one: "7.5 sets", "8 sets".
 - **One exercise** shows its best estimated 1RM per workout. If no workout in the year has one, it shows the heaviest weight, and if there is none of that either, the most reps.
 - Every chart has the same numbers as text beside or under it. Colour and shape are never the only way to read one.
 
