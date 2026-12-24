@@ -2,8 +2,8 @@
 // shows. The server decides what is a record; this file only decides how to say it.
 
 import { exerciseName } from "./custom-exercises.js";
-import { formatDuration, formatVolume, formatWeight } from "./format.js";
 import { funEquivalent } from "./fun.js";
+import { formatDuration, formatVolume, formatWeight } from "./format.js";
 
 /**
  * @typedef {{exercise_id: string, kind: "heaviest" | "e1rm" | "volume" | "reps",

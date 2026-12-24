@@ -278,7 +278,7 @@ button,
 }
 
 /* Narrow (380 px): weight and reps on two lines, one big ✓ spanning both.
-   Below 360 px the ✓ is narrower. */
+   Below 370 px the ✓ is narrower. */
 .set {
   display: grid;
   grid-template-columns: var(--touch-min) minmax(0, 1fr) clamp(var(--touch-min), 40vw - 84px, 64px);
