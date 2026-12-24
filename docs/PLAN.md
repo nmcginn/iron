@@ -192,7 +192,7 @@ The 17 regions are `chest, front_delts, rear_delts, biceps, triceps, forearms, a
 
 The owner of a saved workout can turn on a link that anyone can open without signing in. It shows effectively the summary screen.
 
-- **The link is `<site>/#/share/<workout id>`.** The workout id is the only key. It carries 74 random bits, so it can't be guessed, and it opens nothing unless the owner has shared that workout.
+- **The link is `<site>/s/<workout id>`,** which chat apps can preview and which sends people on to `#/share/<workout id>` (§ Link previews). Links sent before previews existed, straight to `#/share/<workout id>`, keep working. The workout id is the only key. It carries 74 random bits, so it can't be guessed, and it opens nothing unless the owner has shared that workout.
 - **It is live.** The page reads the current workout, so an edit shows up on the next load. It lasts until the owner taps **Stop sharing** or deletes the workout. There is no expiry. Sharing the same workout again brings back the same link.
 - **Public:** the start time and the `Summary`, which includes previous bests. **Never public:** the notes, the full set list, the owner's id, name or email, their stats, or any other workout.
 - **Every dead link looks the same.** Malformed, unknown, never shared, no longer shared and deleted all give the same 404 body, so a reply never confirms that a workout exists.
@@ -200,9 +200,25 @@ The owner of a saved workout can turn on a link that anyone can open without sig
 - **Sharing is never a side effect of looking.** The history detail screen says whether a workout is shared without the person having to tap Share.
 - **Opening a shared link never changes the visitor's device state:** not their in-progress workout, pending queue, edit draft or cached summary.
 
+### Link previews (M18, D41)
+
+A shared link shows as a card in chat apps: the muscle map of what was worked, with a few words beside it.
+
+- **`GET /s/{id}` is a small HTML page** with Open Graph tags, and a script that goes on to `#/share/{id}`. `GET /s/{id}/card.png` is the 1200 × 630 picture it names. Both work only while the owner is sharing, and both are `no-store`.
+- **What the card leads with.** The first of these that applies, and the line is left out when none does:
+  1. "New volume record!"
+  2. "New exercise record!", or "3 exercise records!" (counted by exercise, not by kind of record)
+  3. "Matched their best" (the same volume as their best, above 0 lb)
+- **With no headline, the main muscles move up into its place and grow.** With no exercise the catalog knows, the amount lifted leads and there is no map. "Workout complete" is never used: it is true of every workout.
+- **The amount is the volume, or the total reps when the volume is 0 lb.** Duration and set count come under it.
+- **The title under the picture follows the same order:** "New volume record: 14,585 lb", "Upper back, Glutes: 11,015 lb", "Workout: 1,350 lb".
+- **No date on the card.** The server knows the time in UTC but not the owner's time zone, so it could name the wrong day.
+- **A dead link's page is the same for every kind of dead link**, a 404 with no tags. It leads to the share screen, which explains.
+- **A chat app keeps its own copy of a card**, so one already sent stays after Stop sharing. The Share panel says so.
+
 ### API
 
-Base path is `/api`, all JSON in snake_case. Every route except `GET /api/health` and `GET /api/shared/{id}` needs an authenticated user. Error bodies look like `{"error": "<human message>"}`. Status codes: 400 validation, 401 no user, 404 not found, 409 stats version conflict after 3 retries (or, for sharing, a link already held by another account), 429 throttled by API Gateway, 413 body over 256 KB, 500 otherwise.
+Base path is `/api`, all JSON in snake_case. Every route except `GET /api/health`, `GET /api/shared/{id}` and the two under `/s/` needs an authenticated user. Error bodies look like `{"error": "<human message>"}`. Status codes: 400 validation, 401 no user, 404 not found, 409 stats version conflict after 3 retries (or, for sharing, a link already held by another account), 429 throttled by API Gateway, 413 body over 256 KB, 500 otherwise.
 
 | Method & path | Body → Response |
 |---|---|
@@ -215,6 +231,8 @@ Base path is `/api`, all JSON in snake_case. Every route except `GET /api/health
 | `PUT /api/workouts/{id}/share` | no body → 204 (M17). Turns the link on. Idempotent. 404 if the caller has no such workout, 409 if another account already holds a link for that id. |
 | `DELETE /api/workouts/{id}/share` | → 204 (M17). Turns the link off. Idempotent, including when there is no link. Another account's link is left alone, and the reply is still 204. |
 | `GET /api/shared/{id}` | → `SharedWorkout` (M17). **No auth**, and any `Authorization` header is ignored. 404 for every kind of dead link, a malformed id included. `Cache-Control: no-store` on every reply. |
+| `GET /s/{id}` | → HTML with preview tags (M18, § Link previews). **No auth.** 404 for every kind of dead link, 500 if the store fails; both still lead into the app. `Cache-Control: no-store`. |
+| `GET /s/{id}/card.png` | → the preview's picture (M18). **No auth.** 404 for a dead link. `Cache-Control: no-store`. |
 | `GET /api/exercises/custom` | → `{"items":[CustomExercise]}` (M15) |
 | `PUT /api/exercises/custom/{id}` | `CustomExercise` → `CustomExercise` (M15) |
 | `DELETE /api/exercises/custom/{id}` | → 204 (M15). Workouts keep referencing the id, and the UI shows "Deleted exercise". |
@@ -290,6 +308,7 @@ Base path is `/api`, all JSON in snake_case. Every route except `GET /api/health
   - Turn off: delete the item if `owner = <caller>`. A failed condition means there is nothing of the caller's to delete, which is a success.
   - `GET /api/workouts/{id}` reads the workout and its share item in one `BatchGetItem`. `shared` is true only if `owner` is the caller.
   - `GET /api/shared/{id}` reads the share item, then the workout. That is **two single-item reads**, a deliberate exception to the one-query rule (D38). Both are eventually consistent, which halves what a stranger's request costs. M15 adds a third read, only when the workout uses custom exercises.
+  - `GET /s/{id}` and its `card.png` make the same two reads (D41).
   - Deleting a workout leaves its share item behind. It points at nothing, so the link is a 404.
 
 ### Look and feel
@@ -308,6 +327,7 @@ A pure function `funEquivalent(volume_lb)` returns, for example, "about 3 grand 
 
 Logic is pure, and I/O lives at the edge (D4).
 
+- **`crates/tetsu-card`** (Rust lib, M18): the link-preview card, its words and its picture. As pure as `tetsu-core`.
 - **`crates/tetsu-core`** (Rust lib): domain types, validation, volume, Epley, stats `apply` and `rebuild`, and `summarize`. No async, no I/O, no AWS, no HTTP, no clock (time is passed in).
 - **`crates/tetsu-api`** (Rust lib + 2 bins):
   - axum router and handlers over a `Store` trait.
@@ -349,7 +369,8 @@ Logic is pure, and I/O lives at the edge (D4).
 ## Risks and unknowns
 
 - **Cognito with Google federation, and ACM with an external registrar**, can't be exercised in tests. M10–M12 lean on `tofu test` mocks plus a careful runbook. The first real deploy (after M12) is where problems surface.
-- **A public route (M17).** `GET /api/shared/{id}` is the first route that reads user data without a token. It returns its own narrow type, has its own throttle so strangers can't use up the capacity that saves need, and a `tofu test` pins the exact list of open routes.
+- **A public route (M17).** `GET /api/shared/{id}` is the first route that reads user data without a token. It returns its own narrow type, has its own throttle so strangers can't use up the capacity that saves need, and a test pins the exact list of open routes. M18 adds two more that show less. The three together are held to 4 requests a second.
+- **Chat apps' preview readers (M18)** can't be exercised in tests. Each reads the tags its own way, so the maintainer checks real chats after a deploy (`docs/DEPLOY.md`).
 - **Dataset quality.** Muscle vocabulary or names may surprise us. M2's fail-on-unknown-term rule and the at-least-one-primary-region rule catch this at build time.
 - **Service worker staleness.** A bad cache strategy can pin users to an old app. M14 uses network-first for HTML and config, plus a versioned cache name. Everything is served with `Cache-Control: no-cache` and revalidated by ETag (D13).
 - **OpenTofu providers in cloud sessions.** `tofu init` needs `registry.opentofu.org`. If the session's network blocks it, `make check` fails at the infra step. The routine's environment must allow it.
@@ -376,4 +397,5 @@ The task-level breakdown, with Needs and acceptance criteria, is in `docs/ROADMA
 - **M14**: PWA: manifest, icons, service worker, offline.
 - **M16**: Muscle map on the summary screen.
 - **M17**: Share a workout by public link.
+- **M18**: Link previews for shared workouts.
 - **M15**: Custom exercises (after M17, D38).

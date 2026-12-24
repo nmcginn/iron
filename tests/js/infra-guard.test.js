@@ -120,9 +120,14 @@ export function openRoutes(source) {
     .map(([, name, body]) => body?.match(/route_key\s*=\s*"([^"]+)"/)?.[1] ?? `${name}`);
 }
 
-test("the only API routes open to the internet are health and a shared workout, both GET", () => {
+test("the only API routes open to the internet are health, a shared workout and its preview, all GET", () => {
   const open = tfFiles("infra").flatMap((file) => openRoutes(readFileSync(file, "utf8")));
-  assert.deepEqual(open.sort(), ["GET /api/health", "GET /api/shared/{id}"]);
+  assert.deepEqual(open.sort(), [
+    "GET /api/health",
+    "GET /api/shared/{id}",
+    "GET /s/{id}",
+    "GET /s/{id}/card.png",
+  ]);
   const all = tfFiles("infra").map((file) => stripComments(readFileSync(file, "utf8")));
   // A function URL is a second way in, past the authorizer and the throttle.
   assert.ok(!all.some((text) => text.includes("aws_lambda_function_url")));

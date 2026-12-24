@@ -18,7 +18,7 @@ import { btn, h } from "./dom.js";
  *   the server says; until then the panel offers Share
  */
 export function createSharePanel({ api, id, onChange = () => {} }) {
-  const url = shareUrl(location.origin + location.pathname, id);
+  const url = shareUrl(location.origin, id);
   const el = h("section", { class: "share", "aria-label": "Sharing", tabindex: "-1" });
   const note = h("p", { class: "dim", role: "status" });
   const error = h("p", { class: "notice notice-error", role: "alert", hidden: true });
@@ -100,6 +100,11 @@ export function createSharePanel({ api, id, onChange = () => {} }) {
     el.replaceChildren(
       h("h2", null, "Shared"),
       h("p", null, "Anyone with this link can see this workout's stats. Your notes stay private."),
+      h(
+        "p",
+        { class: "dim" },
+        "Chat apps show a preview of it, which can stay in the chat after you stop sharing.",
+      ),
       h("p", { class: "share-link" }, url),
       h(
         "div",

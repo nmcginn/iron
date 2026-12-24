@@ -34,15 +34,11 @@ test("an unknown or malformed path is Home, not a crash", () => {
   }
 });
 
-test("a share link is the site's own address plus the share path, and opens what was shared", () => {
+test("the link to send is the page chat apps can preview, with nothing after a #", () => {
   const id = "0193d2c4-7a10-7000-8000-000000000000";
-  const url = shareUrl("https://tetsu.example.com/", id);
-  assert.equal(url, `https://tetsu.example.com/#/share/${id}`);
-  assert.deepEqual(parseRoute(new URL(url).hash.slice(1)), { screen: "share", id });
-  assert.equal(
-    shareUrl("http://localhost:8080/app/", id),
-    `http://localhost:8080/app/#/share/${id}`,
-  );
+  const url = shareUrl("https://tetsu.example.com", id);
+  assert.equal(url, `https://tetsu.example.com/s/${id}`);
+  assert.equal(new URL(url).hash, "");
 });
 
 test("a mangled share link is still a share link, so a stranger never lands on sign-in", () => {

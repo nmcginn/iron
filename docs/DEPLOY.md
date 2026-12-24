@@ -143,6 +143,8 @@ Tick each one on the real site:
 - [ ] Share a workout (**Share** on its summary or in History) and open the link in a private window:
   its stats and muscle map appear with no sign-in. Tap **Stop sharing** and reload the private window:
   "This link doesn't work."
+- [ ] Send a shared link to yourself in each chat app you use: a card appears with the muscle map and
+  the weight lifted. If one shows a plain "Tetsu", note which app, because each reads links its own way.
 
 If the last two assumptions turn out to be wrong, note it in a PR comment; the next night's session
 will fix the app.

@@ -37,7 +37,7 @@ It's enforced:
 
 - `tsconfig.core.json` has no DOM lib.
 - `tests/js/boundary.test.js` greps core for forbidden APIs.
-- `make boundary` fails if `tetsu-core` depends on tokio, axum, hyper, lambda or aws.
+- `make boundary` fails if `tetsu-core` or `tetsu-card` depends on tokio, axum, hyper, lambda or aws.
 
 `docs/ARCHITECTURE.md` has the module map.
 

@@ -278,7 +278,7 @@ The maintainer asked for it in issue #22 and settled the open points on 2026-12-
 - **Previous bests are public, notes are not.** The page is meant to match the summary screen, which shows previous bests and has no notes.
 - **The public read makes two single-item reads,** an exception to priority 3's one-query rule. Finding the workout from its id in one read would need an index (D8 has none) or the owner's id in the link.
 - **The public route has its own throttle** (2 per second, burst 10), so a stranger can't use up the 5 RCU that saves depend on.
-- **A hash route, so chat apps preview the link as plain "Tetsu".** They never see the part after `#`. A preview with the workout's numbers would need HTML rendered on the server, and is out of scope.
+- **A hash route, so chat apps preview the link as plain "Tetsu".** *(Replaced by D41.)* They never see the part after `#`. A preview with the workout's numbers would need HTML rendered on the server, and is out of scope.
 - **Sharing comes before custom exercises (M15),** which then also has to send their names and muscles to the shared page.
 
 ### 39. Muscle map on the summary (M16)
@@ -295,3 +295,18 @@ The maintainer asked for it in issue #22 and settled the open points on 2026-12-
 - **`infra-guard` reads every route in `infra/` and fails if one other than health and shared is open.** `tofu test` can only check resources it names, so it would miss a new one.
 - **The stage names the shared route by reference,** which is what makes OpenTofu create the route before its throttle.
 - **Accepted: a refused (4xx) edit hides the sharing controls,** because the task offers no Share while an edit is unsaved. To stop sharing such a workout, the owner has to delete it.
+
+### 41. Link previews show the muscle map (M18)
+
+The maintainer asked for previews and chose the muscle map from five mocked-up directions (a big number, the map, an iron plate, a fun-fact poster, a logbook page). This replaces D38's "out of scope".
+
+- **An ordinary workout has no headline, and that is the design.** The maintainer asked for the text to cope without a record. A filler line like "Workout complete" says nothing, so the muscles take its place and grow (PLAN § Link previews has the order).
+- **The link is a page of its own, `/s/<id>`, that hops to the app.** Serving the app itself there would mean building `index.html` into the Lambda and keeping two copies of a release in step. The hop is a script and not a refresh tag, which some preview readers follow.
+- **The Lambda draws the picture when asked and nothing stores it,** so an edit or Stop sharing takes effect at once and there is nothing to clean up. Having the owner's phone draw and upload it was rejected: that needs storage and goes stale.
+- **`tiny-skia` and `ttf-parser` draw it, not an SVG renderer.** Lines have to be measured to pick a size that fits, which needs the font anyway, and the shapes are only polygons and glyphs. Both are pure Rust. With the fonts and catalog they add about 330 KB to the zipped Lambda (3.3 to 3.6 MB, measured on an x86 build).
+- **Barlow Condensed is built into the Lambda** (two weights, Latin only, SIL OFL). There are no system fonts there. The browser still loads no web font.
+- **`make card-data` copies the outlines, labels and colours from `web/`,** and a test fails when the copy is out of date. The catalog is read straight from `web/data/`.
+- **The two new open routes allow 1 request a second each.** With the shared route's 2, strangers are held to 4 a second against the table's 5 RCU.
+- **The site's address comes from `SITE_URL`.** Picture addresses must be absolute, and CloudFront doesn't pass on the host that was asked for.
+- **Accepted: a card already in a chat outlives Stop sharing.** Chat apps keep their own copy. The Share panel says so.
+- **The drawing crates are built for speed, not size.** It cut a card from about 88 to 55 ms on a full core. The Lambda's 256 MB gets roughly a seventh of one, so expect around 0.4 s there; this hasn't been measured on AWS.

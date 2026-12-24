@@ -241,14 +241,14 @@ async fn delete_share(
 /// Everything a stranger may see (PLAN § Sharing). It is written out field by field and never
 /// built by serialising a `Workout` or `StoredWorkout`, so a field added to those can't leak.
 #[derive(Serialize)]
-struct SharedWorkout {
+pub(crate) struct SharedWorkout {
     #[serde(with = "time::serde::rfc3339")]
     started_at: OffsetDateTime,
-    summary: Summary,
+    pub(crate) summary: Summary,
 }
 
-/// The one route that reads user data without a user. It must never take [`UserId`]: a visitor
-/// has none, and an expired token must not break a public page.
+/// Reads user data without a user, as does the link's preview (`preview.rs`). These must never
+/// take [`UserId`]: a visitor has none, and an expired token must not break a public page.
 async fn get_shared(
     State(state): State<AppState>,
     raw_id: Result<Path<String>, PathRejection>,
@@ -264,7 +264,7 @@ async fn get_shared(
     response
 }
 
-async fn find_shared(
+pub(crate) async fn find_shared(
     state: &AppState,
     raw_id: Result<Path<String>, PathRejection>,
 ) -> Result<SharedWorkout, ApiError> {

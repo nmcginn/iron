@@ -63,3 +63,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Barlow Condensed
+
+`crates/tetsu-card/fonts/` holds the SemiBold and Bold weights of Barlow Condensed, Latin letters
+only, as served by Google Fonts. They draw the words on link-preview cards. Copyright 2017 The
+Barlow Project Authors (<https://github.com/jpt/barlow>), under the SIL Open Font License 1.1: the
+full licence is in `crates/tetsu-card/fonts/OFL.txt`.

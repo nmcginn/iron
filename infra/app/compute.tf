@@ -72,6 +72,7 @@ resource "aws_lambda_function" "api" {
     variables = {
       TABLE_NAME    = aws_dynamodb_table.tetsu.name
       TETSU_VERSION = var.app_version
+      SITE_URL      = "https://${var.domain_name}" # for link previews
     }
   }
 

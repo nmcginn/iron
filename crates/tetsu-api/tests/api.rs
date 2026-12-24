@@ -33,6 +33,7 @@ fn api() -> Api {
         version: "test".to_owned(),
         auth: AuthMode::Dev,
         store: store.clone(),
+        site_url: SITE.to_owned(),
     };
     Api {
         app: router(state),
@@ -109,6 +110,8 @@ async fn reply(res: axum::response::Response) -> Reply {
     }
 }
 
+/// Where the tests pretend the site is.
+const SITE: &str = "https://tetsu.example.test";
 const ME: &str = "Bearer dev:me";
 const SOMEONE_ELSE: &str = "Bearer dev:other";
 
@@ -243,6 +246,7 @@ fn gateway_api() -> Api {
         version: "test".to_owned(),
         auth: AuthMode::ApiGateway,
         store: store.clone(),
+        site_url: SITE.to_owned(),
     };
     Api {
         app: router(state),
@@ -769,6 +773,129 @@ async fn two_users_can_save_a_workout_with_the_same_id_independently() {
     assert_eq!(mine["workout"]["exercises"][0]["sets"][0]["weight_lb"], 100);
 }
 
+// ---------- link previews ----------
+
+/// The `content` of one preview tag.
+fn tag<'a>(html: &'a str, name: &str) -> &'a str {
+    let start = format!("=\"{name}\" content=\"");
+    let (_, rest) = html
+        .split_once(&start)
+        .unwrap_or_else(|| panic!("no {name} in {html}"));
+    rest.split('"').next().unwrap()
+}
+
+impl Api {
+    /// What a chat app gets when it looks at a link.
+    async fn unfurl(&self, raw_id: &str) -> Reply {
+        call(&self.app, Method::GET, &format!("/s/{raw_id}"), None, None).await
+    }
+    async fn card(&self, raw_id: &str) -> axum::response::Response {
+        let uri = format!("/s/{raw_id}/card.png");
+        let req = Request::builder().uri(uri).body(Body::empty()).unwrap();
+        self.app.clone().oneshot(req).await.unwrap()
+    }
+}
+
+#[tokio::test]
+async fn a_shared_link_tells_chat_apps_what_was_done_and_sends_people_to_the_app() {
+    let api = api();
+    api.put(&workout_with("0025", 1, 1, &[(100.0, 10)])).await;
+    api.put(&workout_with("0025", 2, 2, &[(110.0, 10)])).await;
+    api.share_as(ME, 2).await;
+    let link = format!("{SITE}/s/{}", id(2));
+
+    let res = api.unfurl(&id(2).to_string()).await;
+    assert_eq!(res.status, 200);
+    assert_eq!(res.cache_control.as_deref(), Some("no-store"));
+    assert_eq!(tag(&res.text, "og:title"), "New volume record: 1,100 lb");
+    assert_eq!(
+        tag(&res.text, "og:description"),
+        "1h 00m, 1 set. Barbell Bench Press."
+    );
+    assert_eq!(tag(&res.text, "og:url"), link);
+    assert_eq!(tag(&res.text, "og:image"), format!("{link}/card.png"));
+    assert_eq!(tag(&res.text, "twitter:card"), "summary_large_image");
+    let hop = format!("location.replace(\"/#/share/{}\")", id(2));
+    assert!(res.text.contains(&hop), "{}", res.text);
+}
+
+#[tokio::test]
+async fn a_preview_without_a_record_names_the_muscles_instead() {
+    let api = api();
+    api.put(&workout_with("0025", 1, 1, &[(100.0, 10)])).await;
+    api.put(&workout_with("0025", 2, 2, &[(90.0, 9)])).await;
+    for (n, title) in [(1, "Chest: 1,000 lb"), (2, "Chest: 810 lb")] {
+        api.share_as(ME, n).await;
+        let res = api.unfurl(&id(n).to_string()).await;
+        assert_eq!(tag(&res.text, "og:title"), title);
+    }
+}
+
+#[tokio::test]
+async fn a_preview_never_mentions_the_notes_or_the_owner() {
+    let api = api();
+    let mut w = workout_with("0025", 1, 1, &[(100.0, 10)]);
+    w["notes"] = json!("zebra: left knee sore");
+    api.put(&w).await;
+    api.share_as(ME, 1).await;
+    let res = api.unfurl(&id(1).to_string()).await;
+    assert_eq!(res.status, 200);
+    for private in ["zebra", "dev:me"] {
+        assert!(!res.text.contains(private), "{private} in {}", res.text);
+    }
+}
+
+#[tokio::test]
+async fn the_preview_picture_is_a_png_at_the_size_the_tags_promise() {
+    let api = api();
+    api.put(&workout_with("0025", 1, 1, &[(100.0, 10)])).await;
+    api.share_as(ME, 1).await;
+    let html = api.unfurl(&id(1).to_string()).await.text;
+    let res = api.card(&id(1).to_string()).await;
+    assert_eq!(res.status(), 200);
+    assert_eq!(res.headers()["content-type"], "image/png");
+    assert_eq!(res.headers()["cache-control"], "no-store");
+    let png = res.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    // The width and height open a PNG's first block.
+    let size = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap()).to_string();
+    assert_eq!(size(16), tag(&html, "og:image:width"));
+    assert_eq!(size(20), tag(&html, "og:image:height"));
+}
+
+#[tokio::test]
+async fn every_dead_link_gives_one_plain_page_that_leads_to_the_apps_explanation() {
+    let api = api();
+    for n in 1..=3 {
+        api.put(&workout(n, 1, &[(100.0, 10)])).await;
+    }
+    api.share_as(ME, 2).await;
+    api.unshare_as(ME, 2).await;
+    api.share_as(ME, 3).await;
+    api.delete(3).await;
+    let mut pages = Vec::new();
+    for raw_id in [
+        id(1).to_string(),
+        id(2).to_string(),
+        id(3).to_string(),
+        id(9).to_string(),
+        "%22%3E%3Cscript%3E".to_owned(),
+        id(1).to_string()[..30].to_owned(),
+        "%FF".to_owned(),
+    ] {
+        let res = api.unfurl(&raw_id).await;
+        assert_eq!(res.status, 404, "{raw_id}");
+        assert_eq!(res.cache_control.as_deref(), Some("no-store"), "{raw_id}");
+        pages.push(res.text);
+        let card = api.card(&raw_id).await;
+        assert_eq!(card.status(), 404, "{raw_id}");
+        assert_eq!(card.headers()["cache-control"], "no-store", "{raw_id}");
+    }
+    assert!(pages.iter().all(|p| *p == pages[0]), "{pages:?}");
+    assert!(pages[0].contains("location.replace(\"/#/share/\")"));
+    assert!(!pages[0].contains("og:"), "nothing to preview");
+}
+
 // ---------- sharing ----------
 
 #[tokio::test]
@@ -1162,6 +1289,7 @@ async fn a_storage_failure_is_500_with_a_kind_message_and_no_internals() {
         version: "test".to_owned(),
         auth: AuthMode::Dev,
         store: Arc::new(BrokenStore),
+        site_url: SITE.to_owned(),
     };
     let app = router(state);
     let w = workout(1, 1, &[(100.0, 10)]);
@@ -1202,4 +1330,14 @@ async fn a_storage_failure_is_500_with_a_kind_message_and_no_internals() {
         res.json(),
         json!({"error": "Couldn't load this workout right now. Try again in a minute."})
     );
+
+    // A link still opens the app, on the workout that was asked for, where they can try again.
+    let res = call(&app, Method::GET, &format!("/s/{}", id(1)), None, None).await;
+    assert_eq!(res.status, 500);
+    assert!(res.text.contains(&format!("/#/share/{}", id(1))));
+    assert!(!res.text.contains("AccessDenied") && !res.text.contains("arn:"));
+    let card = format!("/s/{}/card.png", id(1));
+    let res = call(&app, Method::GET, &card, None, None).await;
+    assert_eq!(res.status, 500);
+    assert!(!res.text.contains("AccessDenied") && !res.text.contains("arn:"));
 }

@@ -2,11 +2,11 @@
 
 ## Shape
 
-*As of M14, M16 and M17, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
+*As of M14 and M16 to M18, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
 
 ```
 Cargo.toml                    workspace (edition 2024, lints, size-optimised release profile, `s` + thin LTO)
-Makefile                      help install run catalog icons lambda fmt lint typecheck boundary test doc e2e infra-check check
+Makefile                      help install run catalog icons card-data lambda fmt lint typecheck boundary test doc e2e infra-check check
 package.json, biome.json, tsconfig.json, tsconfig.core.json, tsconfig.sw.json, playwright.config.js   dev tooling only
 crates/
   tetsu-core/                 pure domain (M1); tests in tests/{records,validation,wire,properties}.rs
@@ -15,17 +15,23 @@ crates/
     src/metrics.rs            volume, exercise_volume, epley; integer-tenths helpers (D19)
     src/stats.rs              Stats, ExerciseStats; apply, rebuild, rebuild_before (D21), latest_sort_key (D23)
     src/summary.rs            summarize(): Summary, RecordHit, PerExercise
+  tetsu-card/                 pure: the link-preview card (M18, D41); tests/card.rs saves every picture to target/tmp/cards/
+    src/words.rs              Card::describe(&Summary): headline and its fallbacks, title, description
+    src/draw.rs               Card::draw(): the PNG (tiny-skia shapes, ttf-parser glyphs)
+    src/data.rs               what is built in: web/data/exercises.json and data/card.json (`make card-data`)
+    fonts/                    Barlow Condensed (SIL OFL)
   tetsu-api/
-    src/lib.rs                router(AppState { version, auth, store }); GET /api/health
+    src/lib.rs                router(AppState { version, auth, store, site_url }); GET /api/health
     src/routes.rs             stats, workout and sharing handlers per PLAN § API; the fast path vs rebuild save (D23); `get_shared` is the one that takes no user (M17)
+    src/preview.rs            GET /s/{id} and its card.png: what a shared link opens first (M18)
     src/error.rs              ApiError: status + `{"error": …}` body for every failure
     src/auth.rs               AuthMode and the UserId extractor: Dev bearer (local only) | API Gateway JWT claims
     src/store.rs              Store trait (load, get_*, list, all_workouts, atomic commit, the share link calls of M17), StoreError
     src/memory.rs             MemoryStore (tests, make run), with a commit counter and forced conflicts
     tests/api.rs              every route and status code through the real router (oneshot)
     src/dynamo.rs             DynamoStore, the only AWS SDK user; pure item marshalling, commit request and cancellation mapping, tested without a client (M8, D26)
-    src/bin/lambda.rs         lambda_http shell, AuthMode::ApiGateway, DynamoStore from `TABLE_NAME`, JSON logs (M8)
-    src/bin/local.rs          serves web/ + /api on :8080, AuthMode::Dev, MemoryStore
+    src/bin/lambda.rs         lambda_http shell, AuthMode::ApiGateway, DynamoStore from `TABLE_NAME`, `SITE_URL`, JSON logs (M8)
+    src/bin/local.rs          serves web/, /api and /s on :8080, AuthMode::Dev, MemoryStore
   tetsu-presignup/            Cognito pre-sign-up allowlist Lambda (M8)
     src/lib.rs                decide(email, allowlist) and the trigger handler; tests inline
     src/main.rs               lambda_runtime shell; reads ALLOWED_EMAILS
@@ -44,7 +50,7 @@ web/                          served as-is; no build step
 tests/
   js/                         node --test: core units, boundary, budget, catalog, infra-guard (M9; also pins the open API routes, M17), deploy and write-config (M12: workflow, runbook and .tf names agree), pwa and updates (M14)
   e2e/                        Playwright specs against tetsu-local; fixtures.js gives each test its own dev user (M5); release-server.js plays the deployed site, stamped and able to publish a new release (M14)
-tools/                        build-catalog.mjs + catalog-lib.mjs (M2; `make catalog`); write-config.mjs + write-config-lib.mjs (M12; deploy-time web/config.js from tofu outputs); write-version.mjs + write-version-lib.mjs (deploy-time version stamp) and render-icons.mjs (`make icons`) (M14)
+tools/                        build-catalog.mjs + catalog-lib.mjs (M2; `make catalog`); write-config.mjs + write-config-lib.mjs (M12; deploy-time web/config.js from tofu outputs); write-version.mjs + write-version-lib.mjs (deploy-time version stamp) and render-icons.mjs (`make icons`) (M14); export-card-data.mjs + card-data-lib.mjs (`make card-data`, M18)
 infra/
   bootstrap/                  state.tf (bucket), deploy.tf (OIDC provider, tetsu-deploy role, tetsu-app-boundary), tests/ (applied once by hand, local state) (M9)
   app/                        data.tf (table), compute.tf (Lambdas, roles, logs), api.tf (HTTP API) (M9), auth.tf (Cognito pool, Google IdP, web client, domain), hosting.tf (S3, CloudFront, ACM) (M10); tests/*.tftest.hcl
@@ -58,6 +64,7 @@ docs/                         PLAN, ROADMAP, DECISIONS, ARCHITECTURE, DEPLOY (M1
 **Logic is pure, and I/O lives at the edge** (decision 4).
 
 - **`tetsu-core`** may use `serde`, `time`, `uuid` and `thiserror`. It takes time as a parameter and never reads a clock. It never does I/O. Everything that decides a number the user sees lives here: validation, volume, Epley, records, stats and summaries.
+- **`tetsu-card`** (M18) is held to the same rule, and `make boundary` checks both. It takes only a `Summary`, so notes and owners can't reach a card.
 - **`tetsu-api`** turns HTTP into calls to core and the `Store`. Handlers stay short: extract the user, validate via core, load, compute via core, store, respond. Only `dynamo.rs` knows DynamoDB exists, and its marshalling is pure functions so it can be tested without AWS.
 - **`web/js/core/`** may use only the ECMAScript standard library. It's typechecked without the DOM lib. It may not use `Date.now()`, argument-less `new Date()`, `Math.random` or `crypto`. Actions take state in and return new state, without mutation.
 - **`web/js/io/`** is the only browser code that touches `fetch`, `localStorage`, `sessionStorage`, `navigator.onLine` or Cognito endpoints.

@@ -136,6 +136,18 @@ resource "aws_cloudfront_distribution" "site" {
     origin_request_policy_id = local.all_viewer_except_host_origin_policy_id
   }
 
+  # Shared links (D41). Never cached, so Stop sharing takes effect at once. No origin request
+  # policy: the id in the path is all these pages need, so nothing about the visitor is passed on.
+  ordered_cache_behavior {
+    path_pattern           = "/s/*"
+    target_origin_id       = "api"
+    viewer_protocol_policy = "redirect-to-https"
+    allowed_methods        = ["GET", "HEAD"]
+    cached_methods         = ["GET", "HEAD"]
+    compress               = true
+    cache_policy_id        = local.caching_disabled_policy_id
+  }
+
   viewer_certificate {
     acm_certificate_arn      = aws_acm_certificate_validation.site.certificate_arn
     ssl_support_method       = "sni-only"
