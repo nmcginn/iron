@@ -486,7 +486,7 @@ test("corrupt routines on the phone leave the workout and the save queue as they
   await page.route("**/api/**", (route) => route.abort());
   await page.getByRole("button", { name: "Finish" }).click();
   await expect(page.getByRole("heading", { name: "Saved offline." })).toBeVisible();
-  await startWithExercise(page, "push-up", "Push-Up");
+  await startWithExercise(page, "low seated row", "Cable Low Seated Row");
   await checkButton(page, 1).click();
   const [active, pending] = [await stored(page, "active"), await stored(page, "pending")];
   expect(pending).toHaveLength(1);
