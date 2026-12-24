@@ -3,7 +3,7 @@
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
-use tetsu_core::{CustomExercise, ExerciseId, Stats, Summary, Workout};
+use tetsu_core::{CustomExercise, ExerciseId, Routine, Stats, Summary, Workout};
 use uuid::Uuid;
 
 #[derive(Debug, thiserror::Error)]
@@ -105,6 +105,15 @@ pub trait Store: Send + Sync {
 
     /// Deleting a missing one is `Ok`. Workouts that use it are left alone.
     async fn delete_custom_exercise(&self, user: &str, id: &ExerciseId) -> Result<(), StoreError>;
+
+    /// Every routine this user made, in no promised order.
+    async fn list_routines(&self, user: &str) -> Result<Vec<Routine>, StoreError>;
+
+    /// Creates or replaces.
+    async fn put_routine(&self, user: &str, routine: &Routine) -> Result<(), StoreError>;
+
+    /// Deleting a missing one is `Ok`.
+    async fn delete_routine(&self, user: &str, id: Uuid) -> Result<(), StoreError>;
 
     /// Up to `limit` workouts, newest id first (UUIDv7 ids sort by creation), starting
     /// strictly after `after` when given.

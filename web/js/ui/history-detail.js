@@ -1,18 +1,19 @@
-// #/history/<id>: one past workout, with Edit, Repeat, Share and Delete.
+// #/history/<id>: one past workout, with Repeat, Edit, Save as routine, Share and Delete.
 //
 // If an edit of it is still in the save queue, that copy is what is shown and what Edit and Repeat
 // work from: it is newer than anything the server has.
 
 import { formatDay } from "../core/format.js";
 import { historyErrorText, workoutDetailView } from "../core/history-view.js";
-import { editPath } from "../core/routes.js";
-import { uuidv7 } from "../core/uuid7.js";
-import { editFrom, repeatFrom } from "../core/workout.js";
+import { editPath, historyPath } from "../core/routes.js";
+import { editFrom } from "../core/workout.js";
 import { createConfirm } from "./confirm.js";
 import { btn, h } from "./dom.js";
 import { loadFailed } from "./history-row.js";
 import { pendingBanner } from "./pending.js";
+import { newRoutine } from "./routine-form.js";
 import { createSharePanel } from "./share-panel.js";
+import { startFrom } from "./start-from.js";
 
 /**
  * @typedef {import("../core/workout.js").Workout} Workout
@@ -86,32 +87,8 @@ export function mountHistoryDetail(root, ctx, id) {
   }
 
   /** @param {Workout} workout */
-  async function startRepeat(workout) {
-    // A phone that has never loaded stats would pre-fill every row with 0.
-    if (!ctx.store.loadStats()) await ctx.sync.refreshStats();
-    if (unmounted) return;
-    const now = ctx.now();
-    const next = repeatFrom(
-      workout,
-      { id: uuidv7(now, ctx.randomBytes16()), now },
-      ctx.store.loadStats(),
-    );
-    const saved = ctx.store.saveActive(next);
-    if (!saved.ok) return showError(saved.error.message);
-    ctx.navigate("/workout");
-  }
-
-  /** @param {Workout} workout */
-  function onRepeat(workout) {
-    if (!ctx.store.loadActive()) return void startRepeat(workout);
-    confirm.ask({
-      question:
-        "Replace your in-progress workout? Every set you've logged in it will be deleted from this phone.",
-      yes: "Replace it",
-      no: "Cancel",
-      onYes: () => void startRepeat(workout),
-    });
-  }
+  const onRepeat = (workout) =>
+    startFrom(ctx, workout, { confirm, showError, hasLeft: () => unmounted });
 
   async function remove() {
     if (deleting) return;
@@ -192,6 +169,9 @@ export function mountHistoryDetail(root, ctx, id) {
       ),
       btn("btn-primary btn-big", "Repeat", () => onRepeat(workout)),
       btn("btn-secondary btn-block", resume ? "Continue editing" : "Edit", () => onEdit(workout)),
+      btn("btn-secondary btn-block", "Save as routine", () =>
+        newRoutine(ctx, workout, historyPath(id)),
+      ),
       shared === null ? null : sharePanel.el,
       // A delete could overtake a save that is on its way, and the save would then bring it back.
       waiting ? h("p", { class: "dim" }, "You can delete this once your edit is saved.") : del,

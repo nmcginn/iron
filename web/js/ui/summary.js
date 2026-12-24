@@ -6,8 +6,9 @@
 // sessionStorage cache, or, after a reload with no cache, from GET /api/workouts/{id}.
 
 import { summaryViewModel } from "../core/summary-view.js";
-import { h } from "./dom.js";
+import { btn, h } from "./dom.js";
 import { pendingBanner } from "./pending.js";
+import { newRoutine } from "./routine-form.js";
 import { createSharePanel } from "./share-panel.js";
 import { createSummaryBody } from "./summary-body.js";
 
@@ -82,6 +83,16 @@ export function mountSummary(root, ctx, id) {
     } else {
       summaryBody.update(view);
       content = [h("p", { class: "saved" }, "Saved ✓"), summaryBody.el, sharePanel.el];
+    }
+    // From whichever copy there is, so it works before the save goes through too.
+    const exercises =
+      item?.workout.exercises ?? view?.exerciseIds.map((exercise_id) => ({ exercise_id }));
+    if (exercises) {
+      content.push(
+        btn("btn-secondary btn-block", "Save as routine", () =>
+          newRoutine(ctx, { exercises }, `/summary/${id}`),
+        ),
+      );
     }
     body.replaceChildren(
       ...content,
