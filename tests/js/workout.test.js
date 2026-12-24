@@ -18,6 +18,7 @@ import {
   weightStep,
   editFrom,
   finishEdit,
+  followersOf,
   isEditDraft,
 } from "../../web/js/core/workout.js";
 import { lbToUnit, unitToLb } from "../../web/js/core/format.js";
@@ -165,6 +166,45 @@ test("weight propagation skips checked rows and rows with a different weight", (
   assert.deepEqual(
     next.exercises[0]?.sets.map((s) => s.weight_lb),
     [110, 100, 90, 110, 110],
+  );
+});
+
+test("a weight typed digit by digit carries only to the rows that matched before the first one", () => {
+  let w = workoutWith([
+    "0007",
+    [
+      [100, 10, false],
+      [100, 10, false],
+      [10, 10, false], // 102.5 is 10 for a moment on the way
+      [102, 10, false], // and then 102
+    ],
+  ]);
+  const followers = followersOf(w, 0, 0);
+  assert.deepEqual(followers, [1]);
+  for (const typed of [1, 10, 102, 102, 102.5]) w = setWeight(w, 0, 0, typed, followers);
+  assert.deepEqual(
+    w.exercises[0]?.sets.map((s) => s.weight_lb),
+    [102.5, 102.5, 10, 102],
+  );
+});
+
+test("a row ticked or changed while the weight is being typed stops following it", () => {
+  let w = workoutWith([
+    "0007",
+    [
+      [100, 10, false],
+      [100, 10, false],
+      [100, 10, false],
+      [100, 10, false],
+    ],
+  ]);
+  const followers = followersOf(w, 0, 0);
+  w = setWeight(w, 0, 0, 9, followers);
+  w = setWeight(toggleDone(w, 0, 1), 0, 2, 50, []);
+  w = setWeight(w, 0, 0, 95, followers);
+  assert.deepEqual(
+    w.exercises[0]?.sets.map((s) => s.weight_lb),
+    [95, 9, 50, 95],
   );
 });
 

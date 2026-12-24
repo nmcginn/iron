@@ -119,29 +119,43 @@ export function addExercise(w, exerciseId, stats) {
 }
 
 /**
- * Sets a row's weight. Later unchecked rows of the same exercise that still had this row's
- * old weight follow it (D12); checked rows and rows with a different weight stay put.
+ * Which rows a row's weight carries to: later unchecked ones of the same exercise with the same
+ * weight (D12).
+ * @param {ActiveWorkout} w
+ * @param {number} exIdx
+ * @param {number} setIdx
+ * @returns {number[]} their indexes
+ */
+export function followersOf(w, exIdx, setIdx) {
+  const sets = w.exercises[exIdx]?.sets ?? [];
+  const weightLb = sets[setIdx]?.weight_lb;
+  return sets.flatMap((s, i) => (i > setIdx && !s.done && s.weight_lb === weightLb ? [i] : []));
+}
+
+/**
+ * Sets a row's weight and that of the rows that follow it; checked rows and rows with a
+ * different weight stay put.
  * A value that isn't a number is ignored, so a half-typed field can't wipe a row.
  * @param {ActiveWorkout} w
  * @param {number} exIdx
  * @param {number} setIdx
  * @param {number} weightLb
+ * @param {number[]} [among] only these rows may follow. Typing 102.5 passes through 10, so while
+ *   a number is being typed this is who followed before its first digit; without it, a set that
+ *   really is 10 would be picked up on the way.
  * @returns {ActiveWorkout}
  */
-export function setWeight(w, exIdx, setIdx, weightLb) {
+export function setWeight(w, exIdx, setIdx, weightLb, among) {
   if (!Number.isFinite(weightLb)) return w;
   const next = cleanWeight(weightLb);
   return withExercise(w, exIdx, (ex) => {
-    const target = ex.sets[setIdx];
-    if (!target) return ex;
-    const old = target.weight_lb;
+    if (!ex.sets[setIdx]) return ex;
+    const following = followersOf(w, exIdx, setIdx).filter((i) => !among || among.includes(i));
     return {
       ...ex,
-      sets: ex.sets.map((s, i) => {
-        if (i === setIdx) return { ...s, weight_lb: next };
-        if (i > setIdx && !s.done && s.weight_lb === old) return { ...s, weight_lb: next };
-        return s;
-      }),
+      sets: ex.sets.map((s, i) =>
+        i === setIdx || following.includes(i) ? { ...s, weight_lb: next } : s,
+      ),
     };
   });
 }
