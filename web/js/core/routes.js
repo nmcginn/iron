@@ -2,7 +2,7 @@
 
 /**
  * @typedef {"home" | "login" | "workout" | "picker" | "summary" | "history" | "history-detail"
- *   | "exercise" | "edit" | "edit-picker" | "edit-exercise" | "share"} ScreenName
+ *   | "exercise" | "edit" | "edit-picker" | "edit-exercise" | "settings" | "share"} ScreenName
  * @typedef {{screen: ScreenName, id: string, exerciseId?: string}} Route `id` is a workout id, or ""
  *   on screens without one. `exerciseId` is only on the two exercise forms: which custom exercise
  *   to change, or NEW_EXERCISE
@@ -22,6 +22,7 @@ const ROUTES = [
   [/^\/history\/(?<id>[^/]+)\/edit$/, "edit"],
   [/^\/history\/(?<id>[^/]+)\/edit\/add$/, "edit-picker"],
   [/^\/history\/(?<id>[^/]+)\/edit\/add\/(?<exerciseId>[^/]+)$/, "edit-exercise"],
+  [/^\/settings$/, "settings"],
   // Anything after /share, so a link that got mangled on its way still says it is a dead link
   // rather than landing a stranger on Home and its sign-in.
   [/^\/share(?:\/(?<id>.*))?$/, "share"],

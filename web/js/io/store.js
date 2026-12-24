@@ -11,6 +11,8 @@
 // migration function in core.
 
 import { isSettings } from "../core/custom-exercises.js";
+import { prefsFrom } from "../core/prefs.js";
+import { isRest } from "../core/rest.js";
 import { isSummaryView } from "../core/summary-view.js";
 import { isActiveWorkout, isEditDraft } from "../core/workout.js";
 
@@ -20,6 +22,8 @@ export const KEYS = {
   pending: "tetsu.pending.v1",
   stats: "tetsu.stats.v1",
   settings: "tetsu.settings.v1", // the exercises this person made
+  prefs: "tetsu.prefs.v1", // what is chosen on the Settings screen
+  rest: "tetsu.rest.v1", // the rest being counted between sets
   // sessionStorage: the last summary shown, so a reload needs no network. v2 added the exercise
   // ids for the muscle map. A v1 copy has no migration: it is ignored and fetched again.
   summary: "tetsu.summary.v2",
@@ -283,6 +287,31 @@ export function createStore(storage, log = console, session = null) {
     /** @param {import("../core/custom-exercises.js").Settings} settings @returns {WriteResult} */
     saveSettings(settings) {
       return write(KEYS.settings, settings);
+    },
+
+    /** @returns {import("../core/prefs.js").Prefs} the defaults for anything not chosen */
+    loadPrefs() {
+      return prefsFrom(read(KEYS.prefs, () => true, null));
+    },
+
+    /** @param {import("../core/prefs.js").Prefs} prefs @returns {WriteResult} */
+    savePrefs(prefs) {
+      return write(KEYS.prefs, prefs);
+    },
+
+    /** @returns {import("../core/rest.js").Rest | null} the rest being counted, or null */
+    loadRest() {
+      return /** @type {any} */ (read(KEYS.rest, isRest, null)) ?? null;
+    },
+
+    /** @param {import("../core/rest.js").Rest} rest @returns {WriteResult} */
+    saveRest(rest) {
+      return write(KEYS.rest, rest);
+    },
+
+    /** @returns {WriteResult} */
+    clearRest() {
+      return remove(KEYS.rest);
     },
 
     /**
