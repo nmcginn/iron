@@ -1,5 +1,7 @@
 /* Every colour, space and radius comes from these tokens; nothing below uses a literal. */
 :root {
+  color-scheme: dark light; /* native controls and scrollbars follow too */
+
   --bg: #14171a;
   --surface: #1e2327;
   --surface-raised: #2a3036;
@@ -26,6 +28,26 @@
 
   --column-max: 560px;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* Colours only, and all of them. If a rule has to differ too, a token is missing (PLAN § Look and feel). */
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #eef1f3;
+    --surface: #ffffff;
+    --surface-raised: #e2e7eb;
+    --border: #a9b4bd;
+    --text: #14171a;
+    --text-dim: #4d5963;
+    --accent: #bf3f00;
+    --accent-text: #ffffff;
+    --danger: #b3123f;
+    --ok: #146c43;
+    --muscle-base: #c9d2d9;
+    --muscle-secondary: #ea8442;
+    --muscle-primary: var(--accent);
+    --hint: #667079; /* in dark, each browser's own grey */
+  }
 }
 
 * {
@@ -76,6 +98,10 @@ input,
 textarea {
   font: inherit;
   color: inherit;
+}
+
+::placeholder {
+  color: var(--hint, revert);
 }
 
 button,

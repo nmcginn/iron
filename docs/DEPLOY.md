@@ -158,6 +158,8 @@ Tick each one on the real site:
 - [ ] On an iPhone, open Tetsu **from the home screen**, tap **Settings**, **Export data**, then **CSV**:
   the share sheet opens and **Save to Files** saves a file you can open. Do the same for **JSON**. Then
   close the sheet without choosing: no error appears. On Android, check that both files can be saved too.
+- [ ] With the installed app open, change the phone between light and dark: the app and the bar at the top
+  of the screen follow. Try light outdoors or under a bright lamp.
 
 If the last two assumptions turn out to be wrong, note it in a PR comment; the next night's session
 will fix the app.

@@ -101,6 +101,16 @@ fn preview_tags(site_url: &str, id: Uuid, card: &Card) -> String {
     .collect()
 }
 
+/// The app's own two themes, for the moment this page is up (`web/css/app.css`; a test in
+/// `tests/js/pwa.test.js` compares them).
+const LOOK: &str = r##"<meta name="theme-color" content="#14171a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eef1f3" media="(prefers-color-scheme: light)">
+<style>
+body { margin: 16px; background: #14171a; color: #e8ecef; font: 1rem system-ui, sans-serif }
+a { color: inherit }
+@media (prefers-color-scheme: light) { body { background: #eef1f3; color: #14171a } }
+</style>"##;
+
 /// The hop is a script, not a `<meta http-equiv="refresh">`: some preview readers follow a refresh,
 /// and would then describe the app's empty front page instead. `replace` keeps Back working.
 fn page(tags: &str, id: Option<Uuid>) -> String {
@@ -114,12 +124,12 @@ fn page(tags: &str, id: Option<Uuid>) -> String {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#14171a">
+{LOOK}
 <title>Tetsu</title>
 {tags}<script>location.replace("{target}");</script>
 </head>
-<body style="margin: 16px; background: #14171a; font: 1rem system-ui, sans-serif">
-<a href="{target}" style="color: #e8ecef">Open this workout</a>
+<body>
+<a href="{target}">Open this workout</a>
 </body>
 </html>
 "##
