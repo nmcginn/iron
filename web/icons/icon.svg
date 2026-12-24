@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Tetsu</title>
+  <!-- An iron plate on a bar, seen end-on. Colours are tokens from css/app.css (a test checks). -->
+  <rect width="512" height="512" rx="104" fill="#14171a"/>
+  <circle cx="256" cy="256" r="196" fill="#2a3036"/>
+  <circle cx="256" cy="256" r="178" fill="none" stroke="#ff6a1a" stroke-width="36"/>
+  <circle cx="256" cy="256" r="110" fill="none" stroke="#3a424a" stroke-width="12"/>
+  <circle cx="256" cy="256" r="62" fill="#ff6a1a"/>
+  <circle cx="256" cy="256" r="30" fill="#14171a"/>
+</svg>

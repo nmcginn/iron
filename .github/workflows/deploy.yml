@@ -129,13 +129,19 @@ jobs:
           tofu -chdir=infra/app output -json > "$RUNNER_TEMP/outputs.json"
           node tools/write-config.mjs "$RUNNER_TEMP/outputs.json" "$TF_VAR_domain_name" > web/config.js
 
+      - name: Stamp the version into web/
+        if: "!inputs.first_pass"
+        run: node tools/write-version.mjs "$SHA"
+
       # Files are served no-cache and revalidated by ETag (D13), so a new build is live as soon as
-      # the invalidation below finishes.
+      # the invalidation below finishes. sw.js goes last and on its own: a phone that sees the new
+      # one saves the whole release straight away, so everything else must already be there (D37).
       - name: Upload web/
         if: "!inputs.first_pass"
         run: |
           BUCKET="$(tofu -chdir=infra/app output -raw web_bucket)"
-          aws s3 sync web/ "s3://$BUCKET" --delete --cache-control "no-cache"
+          aws s3 sync web/ "s3://$BUCKET" --delete --cache-control "no-cache" --exclude "sw.js"
+          aws s3 cp web/sw.js "s3://$BUCKET/sw.js" --cache-control "no-cache"
 
       - name: Invalidate CloudFront
         if: "!inputs.first_pass"

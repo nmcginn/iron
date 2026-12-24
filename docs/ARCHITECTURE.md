@@ -2,12 +2,12 @@
 
 ## Shape
 
-*As of M13, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
+*As of M14, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
 
 ```
 Cargo.toml                    workspace (edition 2024, lints, size-optimised release profile, `s` + thin LTO)
-Makefile                      help install run lambda fmt lint typecheck boundary test doc e2e infra-check check
-package.json, biome.json, tsconfig.json, tsconfig.core.json, playwright.config.js   dev tooling only
+Makefile                      help install run catalog icons lambda fmt lint typecheck boundary test doc e2e infra-check check
+package.json, biome.json, tsconfig.json, tsconfig.core.json, tsconfig.sw.json, playwright.config.js   dev tooling only
 crates/
   tetsu-core/                 pure domain (M1); tests in tests/{records,validation,wire,properties}.rs
     src/model.rs              Workout, ExerciseEntry, SetEntry, ExerciseId, RecordKind, RecordValue, lb JSON writer
@@ -32,18 +32,19 @@ crates/
 web/                          served as-is; no build step
   index.html                  single page (`<main id="app">`), hash routes
   config.js                   runtime config (dev default; overwritten at deploy)
-  manifest.webmanifest, sw.js, icons/   (M14)
+  manifest.webmanifest, icons/   what a phone needs to install the app; PNGs rendered from icon.svg (M14)
+  sw.js                       service worker: one cache per release, precache list, routing; stamped at deploy, imports nothing (M14, D37)
   css/app.css                 :root design tokens + all styles
   data/exercises.json         generated catalog, committed (M2)
   data/instructions.json      generated English steps, lazily loaded (M2)
   js/main.js                  boot, `ctx` and the hash router (M5; sets body[data-ready])
-  js/core/                    pure: workout, search, format, backoff, uuid7 (M4); pending (save outcomes, M5); regions (M2), version; muscles (M6); fun, summary-view (M7); pkce, tokens (M11); routes, history-view (M13)
-  js/io/                      store.js (localStorage adapter, M4; sessionStorage cache of the last summary view, M7); api.js (fetch + auth header), sync.js (pending queue + retry), catalog.js (M5); auth.js (Cognito sign-in, token refresh; M11)
-  js/ui/                      dom.js (h, btn), home, workout, picker, pending (banner), summary (M5, full view M7); bodymap, body-data (M6); login (M11); history, history-detail, history-row, confirm (the ask-before-deleting panel), slot (which workout the workout screen and picker work on: in progress or being edited) (M13)
+  js/core/                    pure: workout, search, format, backoff, uuid7 (M4); pending (save outcomes, M5); regions (M2), version; muscles (M6); fun, summary-view (M7); pkce, tokens (M11); routes, history-view (M13); updates (when to offer a new release, M14)
+  js/io/                      store.js (localStorage adapter, M4; sessionStorage cache of the last summary view, M7); api.js (fetch + auth header), sync.js (pending queue + retry), catalog.js (M5); auth.js (Cognito sign-in, token refresh; M11); updates.js (registers sw.js, notices and applies a new release; M14)
+  js/ui/                      dom.js (h, btn), home, workout, picker, pending (banner), summary (M5, full view M7); bodymap, body-data (M6); login (M11); history, history-detail, history-row, confirm (the ask-before-deleting panel), slot (which workout the workout screen and picker work on: in progress or being edited) (M13); update-banner (M14)
 tests/
-  js/                         node --test: core units, boundary, budget, catalog, infra-guard (M9), deploy and write-config (M12: workflow, runbook and .tf names agree)
-  e2e/                        Playwright specs against tetsu-local; fixtures.js gives each test its own dev user (M5)
-tools/                        build-catalog.mjs + catalog-lib.mjs (M2; `make catalog`); write-config.mjs + write-config-lib.mjs (M12; deploy-time web/config.js from tofu outputs); render-icons.mjs (M14)
+  js/                         node --test: core units, boundary, budget, catalog, infra-guard (M9), deploy and write-config (M12: workflow, runbook and .tf names agree), pwa and updates (M14)
+  e2e/                        Playwright specs against tetsu-local; fixtures.js gives each test its own dev user (M5); release-server.js plays the deployed site, stamped and able to publish a new release (M14)
+tools/                        build-catalog.mjs + catalog-lib.mjs (M2; `make catalog`); write-config.mjs + write-config-lib.mjs (M12; deploy-time web/config.js from tofu outputs); write-version.mjs + write-version-lib.mjs (deploy-time version stamp) and render-icons.mjs (`make icons`) (M14)
 infra/
   bootstrap/                  state.tf (bucket), deploy.tf (OIDC provider, tetsu-deploy role, tetsu-app-boundary), tests/ (applied once by hand, local state) (M9)
   app/                        data.tf (table), compute.tf (Lambdas, roles, logs), api.tf (HTTP API) (M9), auth.tf (Cognito pool, Google IdP, web client, domain), hosting.tf (S3, CloudFront, ACM) (M10); tests/*.tftest.hcl
@@ -72,8 +73,8 @@ Run `make check`. The suite needs no credentials and no network. That is a prope
 - **Rust API tests:** handlers through `tower::ServiceExt::oneshot` on `MemoryStore`, covering every status code, user isolation, idempotent PUT, pagination and dev-auth rejection in API Gateway mode.
 - **Rust adapter tests:** DynamoDB item marshalling round trips and conditional-write request building, as pure functions. The pre-sign-up allowlist decision is a pure function too.
 - **JS unit tests (`node --test`):** workout actions, pre-fill, finish filtering, search ranking and speed, muscle load, formatting, backoff, PKCE (RFC 7636 vector), summary view model and `funEquivalent`.
-- **Guard tests:** core boundary grep, CSS and catalog size budgets (no JS cap, D28), catalog invariants, infra cost guard (forbidden resource types), and that the service-worker precache list is complete.
-- **E2E (Playwright, 380×800 and 1280×800):** run against `tetsu-local`. Covers the full workout flow, reload restore, flaky-save retry, offline finish, muscle map highlights, summary, history and sign-in. Cognito is stubbed with `page.route`. Screenshots go to `test-results/`.
+- **Guard tests:** core boundary grep, CSS and catalog size budgets (no JS cap, D28), catalog invariants, infra cost guard (forbidden resource types), and that the service-worker precache list names every file in `web/`.
+- **E2E (Playwright, 380×800 and 1280×800):** run against `tetsu-local`. Covers the full workout flow, reload restore, flaky-save retry, offline finish, muscle map highlights, summary, history, sign-in, and the installed app offline and across an update. Cognito is stubbed with `page.route`. Screenshots go to `test-results/`.
 - **Infra:** `tofu fmt -check`, `tofu validate`, and `tofu test` with `mock_provider "aws"` asserting free-tier and security properties.
 
 ## Errors

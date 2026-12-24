@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install run catalog lambda fmt fmt-check lint typecheck boundary test doc e2e infra-check check
+.PHONY: help install run catalog icons lambda fmt fmt-check lint typecheck boundary test doc e2e infra-check check
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -14,6 +14,9 @@ run: ## Local server on http://localhost:8080 (web/ + /api, in-memory store)
 catalog: ## Regenerate web/data/ from a dataset clone: make catalog DATASET=/path/to/exercises-dataset
 	@test -n "$(DATASET)" || { echo "Usage: make catalog DATASET=/path/to/exercises-dataset"; exit 2; }
 	node tools/build-catalog.mjs "$(DATASET)"
+
+icons: ## Render the app icons from web/icons/icon.svg
+	node tools/render-icons.mjs
 
 # Deploy only; not part of `check`. Zips land in target/lambda/<bin>/bootstrap.zip.
 lambda: ## Build the arm64 Lambda zips (needs cargo-lambda: pip install cargo-lambda)
@@ -35,6 +38,7 @@ lint:
 typecheck:
 	npx tsc -p tsconfig.json
 	npx tsc -p tsconfig.core.json
+	npx tsc -p tsconfig.sw.json
 
 # Decision 4: tetsu-core never depends on async, HTTP or AWS crates.
 boundary: ## Fail if tetsu-core depends on tokio, axum, hyper, lambda or aws

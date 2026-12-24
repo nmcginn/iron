@@ -1,12 +1,15 @@
 <!doctype html>
 <html lang="en">
+<!-- Just after a deploy, this file can load with the previous release's CSS and JS for one visit
+     (sw.js), so a change here must still work with those. -->
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#14171a">
   <title>Tetsu</title>
-  <!-- Real icons arrive with the PWA manifest (M14); this stops a favicon.ico 404. -->
-  <link rel="icon" href="data:,">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>

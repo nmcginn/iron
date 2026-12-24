@@ -114,6 +114,25 @@ test("signed out, the app shows one Sign in with Google button and nothing else 
   await page.screenshot({ path: `test-results/signin-login-${info.project.name}.png` });
 });
 
+test("tapping sign in while offline explains itself instead of leaving the app", async ({
+  page,
+  context,
+  baseURL,
+  user,
+}) => {
+  await stubCognito(page, { baseURL: baseURL ?? "", user });
+  await page.goto("/");
+  const button = page.getByRole("button", { name: "Sign in with Google" });
+  await expect(button).toBeVisible();
+  await context.setOffline(true);
+  await button.click();
+  await expect(page.getByRole("alert")).toContainText("You're offline.");
+
+  await context.setOffline(false);
+  await button.click();
+  await expect(page.getByRole("button", { name: "Start workout" })).toBeVisible();
+});
+
 test("signing in sends S256 PKCE to Google, exchanges the code and strips it from the address bar", async ({
   page,
   baseURL,
