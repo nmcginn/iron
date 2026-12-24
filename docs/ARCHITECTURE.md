@@ -9,13 +9,14 @@ Cargo.toml                    workspace (edition 2024, lints, size-optimised rel
 Makefile                      help install run catalog icons card-data lambda fmt lint typecheck boundary test doc e2e infra-check check
 package.json, biome.json, tsconfig.json, tsconfig.core.json, tsconfig.sw.json, playwright.config.js   dev tooling only
 crates/
-  tetsu-core/                 pure domain (M1); tests in tests/{records,validation,wire,properties,custom}.rs
+  tetsu-core/                 pure domain (M1); tests in tests/{records,validation,wire,properties,custom,routine}.rs
     src/model.rs              Workout, ExerciseEntry, SetEntry, ExerciseId, RecordKind, RecordValue, lb JSON writer
     src/validate.rs           validate(): PLAN § API limits, rounds weights, normalises to UTC
     src/metrics.rs            volume, exercise_volume, epley; integer-tenths helpers (D19)
     src/stats.rs              Stats, ExerciseStats; apply, rebuild, rebuild_before (D21), latest_sort_key (D23)
     src/summary.rs            summarize(): Summary, RecordHit, PerExercise
     src/custom.rs             CustomExercise, Equipment, Region; validate_custom_exercise() (M15)
+    src/routine.rs            Routine; validate_routine() (M22)
   tetsu-card/                 pure: the link-preview card (M18, D41); tests/card.rs saves every picture to target/tmp/cards/
     src/words.rs              Card::describe(&Summary, &[CustomExercise]): headline and its fallbacks, title, description
     src/draw.rs               Card::draw(): the PNG (tiny-skia shapes, ttf-parser glyphs)
@@ -23,11 +24,11 @@ crates/
     fonts/                    Barlow Condensed (SIL OFL)
   tetsu-api/
     src/lib.rs                router(AppState { version, auth, store, site_url }); GET /api/health
-    src/routes.rs             stats, workout, sharing and custom-exercise handlers per PLAN § API; the fast path vs rebuild save (D23); `get_shared` is the one that takes no user (M17)
+    src/routes.rs             stats, workout, sharing, custom-exercise and routine (M22) handlers per PLAN § API; the fast path vs rebuild save (D23); `get_shared` is the one that takes no user (M17)
     src/preview.rs            GET /s/{id} and its card.png: what a shared link opens first (M18)
     src/error.rs              ApiError: status + `{"error": …}` body for every failure
     src/auth.rs               AuthMode and the UserId extractor: Dev bearer (local only) | API Gateway JWT claims
-    src/store.rs              Store trait (load, get_*, list, all_workouts, atomic commit, the share link calls of M17, custom exercises of M15), StoreError
+    src/store.rs              Store trait (load, get_*, list, all_workouts, atomic commit, the share link calls of M17, custom exercises of M15, routines of M22), StoreError
     src/memory.rs             MemoryStore (tests, make run), with a commit counter and forced conflicts
     tests/api.rs              every route and status code through the real router (oneshot)
     src/dynamo.rs             DynamoStore, the only AWS SDK user; pure item marshalling, commit request and cancellation mapping, tested without a client (M8, D26)
@@ -45,9 +46,9 @@ web/                          served as-is; no build step
   data/exercises.json         generated catalog, committed (M2)
   data/instructions.json      generated English steps, lazily loaded (M2)
   js/main.js                  boot, `ctx` and the hash router (M5; sets body[data-ready])
-  js/core/                    pure: workout, search, format, backoff, uuid7 (M4); pending (save outcomes, M5); regions (M2), version; muscles (M6); fun, summary-view (M7); pkce, tokens (M11); routes, history-view (M13); updates (when to offer a new release, M14, and who gets the app saved offline, M17); share (sharing's rules and words, M17); custom-exercises (what makes a valid one, merging them into the catalog, what still has to be sent, and every exercise's name; M15)
-  js/io/                      store.js (localStorage adapter, M4; sessionStorage cache of the last summary view, M7); api.js (fetch + auth header), sync.js (pending queue + retry), catalog.js (M5); auth.js (Cognito sign-in, token refresh; M11); updates.js (registers sw.js, notices and applies a new release; M14); custom-exercises.js (keeps them in step with the server, one request at a time; M15)
-  js/ui/                      dom.js (h, btn), home, workout, picker, pending (banner), summary (which state to show, M5), summary-body (the summary itself, for any screen that has one, M16); bodymap, body-data (M6); login (M11); history, history-detail, history-row, confirm (the ask-before-deleting panel), share-panel (Share, Send, Copy and Stop, on the summary and history-detail) and share (the public page) (M17); slot (which workout the workout screen and picker work on: in progress or being edited) (M13); update-banner (M14); exercise-form (make, change or delete an exercise, M15)
+  js/core/                    pure: workout, search, format, backoff, uuid7 (M4); pending (save outcomes, M5); regions (M2), version; muscles (M6); fun, summary-view (M7); pkce, tokens (M11); routes, history-view (M13); updates (when to offer a new release, M14, and who gets the app saved offline, M17); share (sharing's rules and words, M17); custom-exercises (what makes a valid one, merging them into the catalog, what still has to be sent, and every exercise's name; M15); synced-list (the rules of a list kept on the phone and the server) and routines (M22)
+  js/io/                      store.js (localStorage adapter, M4; sessionStorage cache of the last summary view, M7); api.js (fetch + auth header), sync.js (pending queue + retry), catalog.js (M5); auth.js (Cognito sign-in, token refresh; M11); updates.js (registers sw.js, notices and applies a new release; M14); custom-exercises.js (keeps them in step with the server, one request at a time; M15), routines.js, and synced-list.js, which does the work for both (M22)
+  js/ui/                      dom.js (h, btn), home, workout, picker, pending (banner), summary (which state to show, M5), summary-body (the summary itself, for any screen that has one, M16); bodymap, body-data (M6); login (M11); history, history-detail, history-row, confirm (the ask-before-deleting panel), share-panel (Share, Send, Copy and Stop, on the summary and history-detail) and share (the public page) (M17); slot (which workout the workout screen and picker work on: in progress or being edited, M13; or a routine, M22); update-banner (M14); exercise-form (make, change or delete an exercise, M15); routine-form (the same for a routine) and start-from (what Repeat and a routine share: the question, the stats, the new workout) (M22)
 tests/
   js/                         node --test: core units, boundary, budget, catalog, infra-guard (M9; also pins the open API routes, M17), deploy and write-config (M12: workflow, runbook and .tf names agree), pwa and updates (M14)
   e2e/                        Playwright specs against tetsu-local; fixtures.js gives each test its own dev user (M5); release-server.js plays the deployed site, stamped and able to publish a new release (M14)
@@ -82,7 +83,7 @@ Run `make check`. The suite needs no credentials and no network. That is a prope
 - **Rust adapter tests:** DynamoDB item marshalling round trips and conditional-write request building, as pure functions. The pre-sign-up allowlist decision is a pure function too.
 - **JS unit tests (`node --test`):** workout actions, pre-fill, finish filtering, search ranking and speed, muscle load, formatting, backoff, PKCE (RFC 7636 vector), summary view model and `funEquivalent`.
 - **Guard tests:** core boundary grep, CSS and catalog size budgets (no JS cap, D28), catalog invariants, infra cost guard (forbidden resource types), the exact list of API routes open without a token, and that the service-worker precache list names every file in `web/`.
-- **E2E (Playwright, 380×800 and 1280×800):** run against `tetsu-local`. Covers the full workout flow, reload restore, flaky-save retry, offline finish, muscle map highlights, summary, history, sign-in, sharing (the visitor is a second browser context with no tokens), custom exercises, and the installed app offline and across an update. Cognito is stubbed with `page.route`. Screenshots go to `test-results/`.
+- **E2E (Playwright, 380×800 and 1280×800):** run against `tetsu-local`. Covers the full workout flow, reload restore, flaky-save retry, offline finish, muscle map highlights, summary, history, sign-in, sharing (the visitor is a second browser context with no tokens), custom exercises, routines, and the installed app offline and across an update. Cognito is stubbed with `page.route`. Screenshots go to `test-results/`.
 - **Infra:** `tofu fmt -check`, `tofu validate`, and `tofu test` with `mock_provider "aws"` asserting free-tier and security properties.
 
 ## Errors

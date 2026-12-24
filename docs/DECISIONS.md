@@ -336,3 +336,13 @@ The details below are *planning defaults*: chosen while writing the tasks, witho
 - **Routines hold exercises only, no target sets or weights.** Targets would be the start of programs, which PLAN rules out, and the last session's sets are already the target.
 - **Charts are worked out on the phone from one point per workout.** The server doesn't know the time zone, so it can't say which week a Sunday-night workout belongs to.
 - **Light theme has no switch.** It follows the phone, and comes last so that it is checked against every screen once.
+
+### 46. Named routines (M22)
+
+- **One set of rules keeps both lists in step with the server.** Custom exercises and routines use `core/synced-list.js` and `io/synced-list.js`, and `tests/js/synced-list.test.js` runs every rule for both, so they can't drift apart. Each kind keeps its own storage key and field names.
+- **To the picker, a routine is a workout with no sets.** The picker and the exercise form work on it unchanged, apart from two phrases ("In routine", and what to do at 30 exercises) that the slot supplies.
+- **Home lists routines by name,** with "Day 2" before "Day 10". The server promises no order, and buttons must not swap places between visits.
+- **Home redraws them only when the list really changed:** a new phone's first fetch, a change from another phone, or another person signing in. That can move what is below the section once, but never **Start workout**. The alternative was showing the wrong list until the next visit.
+- **Back asks before dropping changes** to a routine, unlike the exercise form, because picking ten exercises again is real work. The phone's own back button doesn't ask, and neither does a reload.
+- **Update available stays hidden while a routine is open,** as it does during a workout, because the reload would drop the draft.
+- **Save as routine works before the workout has reached the server,** so it can be used in the garage.
