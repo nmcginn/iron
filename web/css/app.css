@@ -174,16 +174,49 @@ button,
 }
 
 /* After the screen and stuck to the bottom edge, so it never moves or covers for good. */
-.update {
+.update,
+.rest {
   position: sticky;
   bottom: var(--space-3);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
+.update {
   width: calc(100% - 2 * var(--space-3));
   max-width: calc(var(--column-max) - 2 * var(--space-3));
   margin: 0 auto var(--space-3);
-  padding: var(--space-2) var(--space-3);
+  padding-inline: var(--space-3);
+}
+
+/* It keeps its place while idle, so the page is the same height with a rest and without. */
+.rest.is-idle {
+  visibility: hidden;
+}
+
+.rest.is-over {
+  border-color: var(--accent);
+}
+
+/* Some phones' fonts are wide, and at 320 px the buttons must still share the clock's line. */
+.rest .row {
+  flex-wrap: nowrap;
+}
+
+.rest .btn {
+  padding-inline: var(--space-2);
+  white-space: nowrap;
+}
+
+.rest-clock {
+  display: block;
+  white-space: nowrap;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .json {
@@ -342,6 +375,7 @@ button,
   .set {
     grid-template-columns: var(--touch-min) minmax(0, 1fr) minmax(0, 1fr) 64px;
     grid-template-areas: "idx weight reps check";
+    min-height: 5.25rem; /* or the rows below would move up when ✓ hides this row's ✕ */
   }
 
   .check {
@@ -476,9 +510,10 @@ textarea,
   cursor: pointer;
 }
 
-/* Tapping a muscle twice must not zoom the page. */
+/* Tapping twice in a row must not zoom the page. */
 .bodymap-pick,
-.chip {
+.chip,
+.rest {
   touch-action: manipulation;
 }
 

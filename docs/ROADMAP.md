@@ -15,7 +15,7 @@ If a task is larger than one PR, land the smallest **complete** slice: one the m
 Update this at the end of every session.
 
 - Current: the MVP is done and live. M0 to M18 have merged, and every merge to `master` that passes CI deploys (`AUTO_DEPLOY` is on), so `master` is production. A person can log a workout with or without a signal, see a summary with records and a muscle map, make their own exercises, go back over past workouts, and share one by a public link.
-- Next up: M19 (rest timer and Settings), then M20 to M26 in order. The maintainer chose these seven features on 2026-12-24 (D43).
+- Next up: M20 to M26 in order, skipping any that already have an open pull request. The maintainer chose these features on 2026-12-24 (D43).
 - Waiting on review: none from the loop.
 - Maintainer to-dos. None of these block the loop. M15 to M18 are deployed, so all of them can be done now:
   - Confirm the two smoke-test items not yet reported (`docs/DEPLOY.md` step 7): a second workout's summary compares against the first, and a set logged with the network off survives a reload.
@@ -43,32 +43,6 @@ Every task here also does these, so they aren't repeated below:
 - Add a smoke test to `docs/DEPLOY.md` step 7 for anything a test here can't prove.
 - Keep `web/css/app.css` under 15 KB. It was 11.4 KB when these were planned, and all eight tasks share what is left. Reuse existing classes first. If a task can't fit, ask an open question; don't raise the cap.
 - Check every new screen and control at 320, 380 and 1280 px.
-
-### M19: Rest timer and a Settings screen
-
-- [ ] **Ticking a set starts a rest countdown, and a Settings screen says how long it is or turns it off.**
-  *Needs:* nothing open. Contracts: PLAN § Rest timer, § Settings.
-
-  - New `web/js/core/prefs.js`: `DEFAULT_PREFS`, `REST_CHOICES_S` and `prefsFrom(value)`, which reads each field on its own and falls back to that field's default.
-  - New `web/js/core/rest.js`, with time passed in:
-    - `startRest({ workoutId, now, restS })` returns the stored shape, or `null` when `restS` is 0.
-    - `extendRest(rest, addS, now)` counts from now if the rest is already over.
-    - `restView(rest, { workoutId, now })` returns `{ state: "running" | "over", seconds } | null`. `null` for another workout, or 10 minutes after it ended. Never more than the full length, so a clock that jumped back can't show an hour.
-    - `isRest(value)`.
-  - `web/js/io/store.js`: `tetsu.prefs.v1` and `tetsu.rest.v1`, each with load and save, and clear for rest. Neither needs a `-corrupt` copy.
-  - `web/js/ui/workout.js`: after the ticked set is **on disk**, start the rest. Failing to store a rest is quiet and never blocks or delays the ✓. Unticking a set, Finish and Discard clear it. Nothing happens while editing a past workout.
-  - New `web/js/ui/rest-bar.js`: a bar stuck to the bottom of the workout screen with the countdown, **+30 s** and **Skip**. It must not move the cards when it appears. It updates its own text and never repaints the rows.
-  - New `web/js/ui/settings.js`, route `#/settings` in `core/routes.js`, and a **Settings** link on Home. The rest choices are chips.
-
-  *Acceptance:*
-  - Node: every branch of `restView`, including exactly 0 s left, another workout's rest and a clock that went backwards. Corrupt, partly valid and missing prefs.
-  - Playwright, using `page.clock`:
-    - ✓ starts 1:30. After 90 s it says the rest is over. +30 s and Skip work. A second ✓ starts again from the full length.
-    - A reload mid-rest carries on at the right second, and every row and ✓ is as it was.
-    - With rest off, no bar appears. Unticking removes it. It never appears while editing.
-    - The ✓ of the next set stays where it was when the bar appears, and typing in a weight field isn't interrupted by a tick of the timer.
-    - With storage failing only for `tetsu.rest.v1`, the set is still saved and no error shows.
-  - The bar's buttons are at least 48 px tall and the countdown at least 20 px.
 
 ### M21: Show weights in kilograms
 
@@ -211,6 +185,7 @@ Every task here also does these, so they aren't repeated below:
 - **M17: Share a workout by public link.** Share, Send, Copy and Stop on the summary and history detail, the signed-out `#/share/<id>` page, the three sharing routes with their own `SharedWorkout` reply, and a throttled public route in `infra/app` (D38, D40).
 - **M18: Link previews.** Shared links are now `/s/<id>`, which chat apps show as a card: the muscle map, a headline when one was earned, and the muscles in its place when not. New pure crate `tetsu-card`, `preview.rs`, `make card-data`, and two throttled open routes (D41).
 - **M15: Custom exercises.** Make, change and delete your own exercises from the picker, on a tappable body map, offline too. They work like catalog ones everywhere, including shared links and their previews (D42).
+- **M19: Rest timer and a Settings screen.** Ticking a set starts a rest countdown in a bar at the bottom of the workout, with +30 s and Skip, and `#/settings` picks its length or turns it off (D44).
 - **M20: Exercise instructions.** A **How to** button in the picker and on the workout card opens an exercise's steps in place, from `data/instructions.json`, fetched on the first tap and there offline in the installed app (D45).
 
 ---

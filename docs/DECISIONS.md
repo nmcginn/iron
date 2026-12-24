@@ -337,6 +337,13 @@ The details below are *planning defaults*: chosen while writing the tasks, witho
 - **Charts are worked out on the phone from one point per workout.** The server doesn't know the time zone, so it can't say which week a Sunday-night workout belongs to.
 - **Light theme has no switch.** It follows the phone, and comes last so that it is checked against every screen once.
 
+### 44. Rest timer and Settings (M19)
+
+- **A set that didn't reach the disk starts no rest.** The warning about it is what needs reading then.
+- **The bar keeps its place at the end of the page while idle.** Without that, Skip or an untick at the bottom of the page would shorten it, and the cards would jump. With the timer off there is no gap.
+- **The buzz only happens on the workout screen, within 2 seconds of zero.** The timer isn't running on the other screens, and a buzz when a locked phone wakes a minute late would mean nothing.
+- **Accepted: the bar can cover the next ✓** when that sits at the bottom edge of the screen. A bar that scrolled the page to avoid it would move the cards under a thumb.
+
 ### 45. Exercise instructions (M20)
 
 - **Every exercise in the catalog gets a button, and a test makes that true.** Which ids have steps is only in the 500 KB file, which nothing may load before the first tap. All 1,046 have them, and `catalog.test.js` fails if a regenerated catalog has one that doesn't. The alternative was a flag on each exercise in `exercises.json`, a change to its contract to say the same thing 1,046 times. If the two files ever disagree on a phone, the panel says there are no steps.

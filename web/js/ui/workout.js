@@ -22,6 +22,7 @@ import { createBodyMapPanel } from "./bodymap.js";
 import { createConfirm } from "./confirm.js";
 import { btn, h } from "./dom.js";
 import { createHowTos } from "./how-to.js";
+import { createRestBar } from "./rest-bar.js";
 
 /** @typedef {import("../core/workout.js").ActiveWorkout} ActiveWorkout */
 
@@ -46,6 +47,7 @@ export function mountWorkout(root, ctx, slot) {
   const howTo = createHowTos();
   const error = h("p", { class: "notice notice-error", role: "alert", hidden: true });
   const confirm = createConfirm();
+  const rest = slot.editing ? null : createRestBar(ctx, w.id);
   const timer = h("span", { class: "timer", "aria-label": "Time since you started" });
   const notes = h("textarea", {
     rows: 2,
@@ -64,15 +66,25 @@ export function mountWorkout(root, ctx, slot) {
   /**
    * @param {NonNullable<typeof w>} next
    * @param {"values" | "structure"} kind
+   * @returns {boolean} is it on disk?
    */
   function commit(next, kind) {
-    if (!w || next === w) return;
+    if (!w || next === w) return true;
     // Disk first. If it fails the workout carries on in memory, with a warning.
     const saved = slot.save(next);
     w = next;
     showError(saved.ok ? null : saved.error.message);
     if (kind === "structure") buildCards();
     else paint();
+    return saved.ok;
+  }
+
+  /** ✓. The set comes first: its rest starts once it is on disk. @param {number} ei @param {number} si */
+  function toggle(ei, si) {
+    if (!w) return;
+    const saved = commit(toggleDone(w, ei, si), "values");
+    if (!w.exercises[ei]?.sets[si]?.done) rest?.clear();
+    else if (saved) rest?.start();
   }
 
   /**
@@ -195,7 +207,7 @@ export function mountWorkout(root, ctx, slot) {
             type: "button",
             "aria-pressed": "false",
             "aria-label": `Set ${si + 1} done`,
-            onclick: change((x) => toggleDone(x, ei, si), "values"),
+            onclick: () => toggle(ei, si),
           },
           "✓",
         );
@@ -280,6 +292,7 @@ export function mountWorkout(root, ctx, slot) {
 
   function discard() {
     slot.clear();
+    rest?.clear();
     ctx.navigate(slot.exitPath);
   }
 
@@ -315,6 +328,7 @@ export function mountWorkout(root, ctx, slot) {
     // Queue first, clear the slot second (io/store.js), then start a save.
     const queued = slot.queue(result.workout);
     if (!queued.ok) return showError(queued.error.message);
+    rest?.clear();
     void ctx.sync.drain();
     ctx.navigate(slot.donePath(result.workout.id));
   }
@@ -347,6 +361,7 @@ export function mountWorkout(root, ctx, slot) {
     btn("btn-primary btn-big", slot.editing ? "Save" : "Finish", onFinish),
     btn("btn-quiet", slot.editing ? "Discard changes" : "Discard workout", onDiscard),
     confirm.el,
+    ...(rest ? [rest.el] : []), // last, so nothing is ever stuck under it
   );
   notes.value = w.notes;
   buildCards();
@@ -356,6 +371,7 @@ export function mountWorkout(root, ctx, slot) {
   });
   return () => {
     clearInterval(interval);
+    rest?.destroy();
     offExercises();
   };
 }
