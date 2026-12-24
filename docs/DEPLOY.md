@@ -108,8 +108,8 @@ set the record to "DNS only".
 
 Actions → Deploy → Run workflow on `master` with **first_pass** unticked. It builds the Lambdas,
 applies all of `infra/app`, writes `web/config.js` from the outputs (`cognito_domain` and
-`user_pool_client_id`, with `DOMAIN_NAME` for the redirect URI), syncs `web/` to the bucket
-(`web_bucket`) and invalidates CloudFront (`distribution_id`).
+`user_pool_client_id`, with `DOMAIN_NAME` for the redirect URI), stamps the commit into the app,
+syncs `web/` to the bucket (`web_bucket`) with `sw.js` last, and invalidates CloudFront (`distribution_id`).
 
 The apply waits up to 30 minutes for the certificate to be validated. If it times out, check the
 record from step 3 and run it again; nothing is lost.
@@ -135,7 +135,11 @@ Tick each one on the real site:
 - [ ] Finish a second workout: its summary compares against the first, which proves the first one
   was saved on the server and not just on the phone.
 - [ ] Start a workout, turn off the network, log a set, turn the network back on and reload: the set
-  is still there. (Reloading while offline needs the service worker, M14.)
+  is still there.
+- [ ] On a phone, open the site once, add it to the home screen, turn on aeroplane mode and open it
+  from there: Home appears and a workout can be logged and finished. It saves when the network is back.
+- [ ] After a later deploy, the open app shows "Update available." with a **Reload** button (within
+  an hour of coming back to it, or on the next open), and never during a workout.
 
 If the last two assumptions turn out to be wrong, note it in a PR comment; the next night's session
 will fix the app.
@@ -213,5 +217,7 @@ VPC endpoints, provisioned concurrency, KMS keys, Secrets Manager, Route 53 host
 - **The apply fails on the Lambda zip.** The zips are built in the same run by `make lambda`; check
   that step's log first.
 - **`web/config.js` step fails with a missing output.** The apply didn't finish. Run the deploy again.
-- **The site shows the old version.** The invalidation step failed, or the browser's service worker
-  is still serving the old shell (M14). Reload twice.
+- **The site shows the old version.** That is expected until **Reload** is tapped on "Update
+  available." or every Tetsu tab and window is closed: phones run the release they have saved (D37).
+  If no update is offered, the invalidation step failed, or a file in `PRECACHE` (`web/sw.js`) is
+  missing from the bucket, which stops the new release installing. Check that run's log.

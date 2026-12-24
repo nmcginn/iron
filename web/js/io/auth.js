@@ -36,6 +36,8 @@ export const AUTH_KEYS = {
 const MESSAGES = {
   unavailable:
     "Couldn't reach sign-in. Check your connection and try again. Your workout is safe on this phone.",
+  offline:
+    "You're offline. Connect to the internet to sign in. Your workouts are safe on this phone.",
   mismatch:
     "That sign-in didn't match the one this browser started, so it was ignored. Tap Sign in with Google to try again.",
   refused: "Sign-in was refused. Tap Sign in with Google to try again.",
@@ -52,6 +54,7 @@ const MESSAGES = {
  *   search?: () => string,
  *   goTo?: (url: string) => void,
  *   cleanUrl?: () => void,
+ *   online?: () => boolean,
  * }} [deps] the browser's by default; replaced by stubs in unit tests
  */
 export function createAuth({
@@ -65,6 +68,7 @@ export function createAuth({
   search = () => location.search,
   goTo = (url) => location.assign(url),
   cleanUrl = () => history.replaceState(null, "", location.pathname + location.hash),
+  online = () => globalThis.navigator?.onLine !== false,
 } = {}) {
   const mode = config.auth.mode;
   const oauth = {
@@ -208,8 +212,13 @@ export function createAuth({
       return { ok: true };
     },
 
-    /** Sends the person to Google, by way of Cognito. */
+    /**
+     * Sends the person to Google, by way of Cognito.
+     * @returns {Promise<SignInResult>}
+     */
     async signIn() {
+      // Leaving now would swap the app for the browser's error page.
+      if (!online()) return { ok: false, message: MESSAGES.offline };
       const verifier = base64url(randomBytes(32));
       const state = base64url(randomBytes(16));
       const challenge = await codeChallengeFromVerifier(verifier, sha256);
@@ -219,6 +228,7 @@ export function createAuth({
         // Without it the callback is rejected as a mismatch, and the person is told so.
       }
       goTo(authorizeUrl(oauth, { state, challenge }));
+      return { ok: true };
     },
 
     /** Forgets the tokens (and only the tokens), then ends the Cognito session. */

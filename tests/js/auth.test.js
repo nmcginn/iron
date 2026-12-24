@@ -73,6 +73,7 @@ function setup(over = {}) {
       cleaned[0]++;
       search = "";
     },
+    online: () => over.online ?? true,
   });
   return {
     auth,
@@ -116,6 +117,15 @@ test("sign_in_goes_to_google_via_cognito_with_a_pkce_challenge_and_remembers_the
     url.searchParams.get("code_challenge"),
     createHash("sha256").update(flow.verifier).digest("base64url"),
   );
+});
+
+test("tapping_sign_in_while_offline_says_so_and_stays_in_the_app", async () => {
+  const s = setup({ online: false });
+  const result = await s.auth.signIn();
+  assert.equal(result.ok, false);
+  assert.match(result.ok ? "" : result.message, /offline.*safe on this phone/);
+  assert.deepEqual(s.visited, []);
+  assert.equal(s.storage.getItem(AUTH_KEYS.flow), null);
 });
 
 test("the_callback_exchanges_the_code_stores_tokens_and_strips_the_query", async () => {

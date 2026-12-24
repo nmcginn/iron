@@ -15,7 +15,8 @@ export function mountLogin(root, ctx) {
 
   /** @type {(Node | false)[]} */
   const body = [h("h1", null, "鉄 Tetsu")];
-  if (message) body.push(h("p", { class: "notice notice-error", role: "alert" }, message));
+  const error = h("p", { class: "notice notice-error", role: "alert", hidden: !message }, message);
+  body.push(error);
 
   if (ctx.auth.mode !== "cognito") {
     body.push(
@@ -30,7 +31,11 @@ export function mountLogin(root, ctx) {
   } else {
     const signIn = btn("btn-primary btn-big", "Sign in with Google", async () => {
       signIn.disabled = true;
-      await ctx.auth.signIn();
+      const left = await ctx.auth.signIn();
+      if (left.ok) return;
+      error.textContent = left.message;
+      error.hidden = false;
+      signIn.disabled = false;
     });
     body.push(
       waiting > 0 &&

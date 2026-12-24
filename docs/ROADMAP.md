@@ -14,11 +14,12 @@ If a task is larger than one PR, land the smallest **complete** slice: one the m
 
 Update this at the end of every session.
 
-- Current: M0 to M13 are done. With `make run` a person can start a workout, pick exercises (a front and back muscle map lights up as they are added), log sets, finish and see a summary with records, a comparison to their best and a fun equivalent, with local-first saving and retry. Past workouts can be listed, viewed, edited, deleted and repeated. Tetsu is deployed on AWS since 2026-12-23 (D35): the backend (`tetsu-lambda` on DynamoDB, `tetsu-presignup`), Google sign-in through Cognito with the invite-only refusal, and hosting all work on the real site. Every merge to `master` that passes CI now deploys (`AUTO_DEPLOY` is on), so `master` is production. Not yet: installing it and opening it offline (M14), custom exercises (M15).
-- Next up: M14. M15 is unblocked too.
-- Open PRs waiting on review: none from the loop.
+- Current: M0 to M14 are done. With `make run` a person can start a workout, pick exercises (a front and back muscle map lights up as they are added), log sets, finish and see a summary with records, a comparison to their best and a fun equivalent, with local-first saving and retry. It installs to the home screen and opens, logs and finishes a workout with no network. Past workouts can be listed, viewed, edited, deleted and repeated. Tetsu is deployed on AWS since 2026-12-23 (D35): the backend (`tetsu-lambda` on DynamoDB, `tetsu-presignup`), Google sign-in through Cognito with the invite-only refusal, and hosting all work on the real site. Every merge to `master` that passes CI now deploys (`AUTO_DEPLOY` is on), so `master` is production. Not yet: custom exercises (M15).
+- Next up: M15, the last scheduled task.
+- Open PRs waiting on review: M14 (installable, offline app).
 - Maintainer to-dos. None of these block the loop:
   - Confirm the two smoke-test items not yet reported (`docs/DEPLOY.md` step 7): a second workout's summary compares against the first, and a set logged with the network off survives a reload.
+  - Try the installed app on a real phone, which no test here can do (`docs/DEPLOY.md` step 7, last two items).
   - Make sure the routine's cloud environment allows `registry.opentofu.org`, which `tofu init` needs.
 
 ## Open questions for the maintainer
@@ -30,33 +31,6 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 ---
 
 ## Open
-
-### M14: Installable, offline PWA
-
-- [ ] **Tetsu installs to the home screen and the workout flow works with no network.**
-  *Needs:* M5. (Better after M7.)
-
-  **Files:**
-  - `web/manifest.webmanifest`: name "Tetsu", short_name "Tetsu", `display: standalone`, theme and background colours from the palette, icons at 192, 512 and 512-maskable.
-  - `web/icons/icon.svg`: a simple geometric mark, such as a stylised iron plate or bar. Do not rely on a CJK font being present.
-  - `tools/render-icons.mjs`: Playwright renders the SVG to PNGs, which are committed.
-  - `web/sw.js`:
-    - The cache name includes `APP_VERSION`; deploy writes the git SHA into `web/js/core/version.js`.
-    - Precache: the shell (`index.html`, CSS, all JS modules, `config.js`, data files, icons).
-    - Navigations and `config.js` are network-first with a 3 s timeout and cache fallback.
-    - Other same-origin GETs are stale-while-revalidate.
-    - `/api/*` is never cached by the service worker.
-    - Old caches are deleted on `activate`.
-  - When a new service worker is waiting, show a small "Update available. Reload" banner. It is never shown while a workout is active, to avoid reloading mid-set.
-
-  *Acceptance:*
-  - Playwright with a service worker:
-    - after the first load, `context.setOffline(true)` and a reload still render Home
-    - a workout can be started, logged and finished offline, and shows "Saved offline…"
-    - going back online drains the queue and the summary renders
-  - A unit test asserts the precache list contains every file under `web/js/` and `web/data/` (so a new module can't be forgotten).
-  - The manifest is valid JSON with all required fields. The icons exist at the declared sizes, asserted by reading the PNG headers.
-  - `make check` passes.
 
 ### M15: Custom exercises
 
@@ -91,6 +65,7 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 
 - **M12: Deploy workflow and runbook.** `.github/workflows/deploy.yml` (CI-gated on `master`, `first_pass` for the first apply, generated `web/config.js`, S3 sync, invalidation), `docs/DEPLOY.md`, and `tools/write-config*.mjs`, with tests tying the workflow, runbook and `.tf` names together (D33).
 - **M13: History.** `#/history` (paged on scroll), `#/history/<id>` with Edit, Delete and Repeat, the last 3 workouts on Home, edits in their own storage slot, `core/routes.js`, `core/history-view.js`, and a queue fix so an edit made during a save is never dropped (D36).
+- **M14: Installable, offline PWA.** `manifest.webmanifest`, the plate icon and `tools/render-icons.mjs`, `sw.js` with one cache per release, `core/updates.js` + `io/updates.js` + the "Update available" banner, `tools/write-version.mjs` in the deploy, and offline and update e2e tests against a stamped release (D37).
 
 ---
 

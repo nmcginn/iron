@@ -123,13 +123,16 @@ test("the state file is locked during an apply (D16)", () => {
   assert.match(workflow, /-backend-config="use_lockfile=true"/);
 });
 
-test("deploy order is apply, then config, then sync, then invalidate (D13)", () => {
+test("deploy order is apply, config, version, sync, sw.js, then invalidate (D13, D37)", () => {
   const at = (/** @type {string} */ s) => workflow.indexOf(s);
   const order = [
     "make lambda",
     "tofu apply -auto-approve -input=false\n",
     "tools/write-config.mjs",
-    'aws s3 sync web/ "s3://$BUCKET" --delete --cache-control "no-cache"',
+    'node tools/write-version.mjs "$SHA"',
+    // sw.js last and alone: a phone that sees the new one saves the whole release at once (D37).
+    'aws s3 sync web/ "s3://$BUCKET" --delete --cache-control "no-cache" --exclude "sw.js"\n',
+    'aws s3 cp web/sw.js "s3://$BUCKET/sw.js" --cache-control "no-cache"',
     "aws cloudfront create-invalidation",
   ].map(at);
   assert.ok(

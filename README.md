@@ -20,6 +20,8 @@ make check     # everything CI runs; run before pushing
 curl -H 'Authorization: Bearer dev:me' http://localhost:8080/api/stats
 ```
 
+The installed, offline app is off in this mode so that edits always show. To try it, run `node tools/write-version.mjs try` first, and `git checkout web` afterwards.
+
 Requirements:
 
 - Rust, pinned in `rust-toolchain.toml`. rustup installs it automatically.

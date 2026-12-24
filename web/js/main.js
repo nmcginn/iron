@@ -7,6 +7,7 @@ import { auth } from "./io/auth.js";
 import { loadCatalog } from "./io/catalog.js";
 import { createStore, store } from "./io/store.js";
 import { createSync } from "./io/sync.js";
+import { createUpdates } from "./io/updates.js";
 import { btn, h } from "./ui/dom.js";
 import { mountHistory } from "./ui/history.js";
 import { mountHistoryDetail } from "./ui/history-detail.js";
@@ -15,6 +16,7 @@ import { mountLogin } from "./ui/login.js";
 import { mountPicker } from "./ui/picker.js";
 import { activeSlot, editingSlot } from "./ui/slot.js";
 import { mountSummary } from "./ui/summary.js";
+import { createUpdateBanner } from "./ui/update-banner.js";
 import { mountWorkout } from "./ui/workout.js";
 
 /**
@@ -35,6 +37,14 @@ import { mountWorkout } from "./ui/workout.js";
  */
 
 const root = /** @type {HTMLElement} */ (document.getElementById("app"));
+const currentPath = () => location.hash.replace(/^#/, "") || "/";
+const updates = createUpdates();
+const updateBanner = createUpdateBanner({
+  updates,
+  hasActiveWorkout: () => store.loadActive() !== null,
+  path: currentPath,
+});
+root.after(updateBanner.el);
 
 /** @param {string} message @param {string} [action] */
 function showFailure(message, action = "Reload") {
@@ -107,7 +117,6 @@ async function boot() {
         return mountHome(root, ctx);
     }
   }
-  const currentPath = () => location.hash.replace(/^#/, "") || "/";
 
   /** @type {() => void} */
   let unmount = () => {};
@@ -115,7 +124,7 @@ async function boot() {
     unmount();
     unmount = () => {};
     const keepScroll = ctx.scrollTo !== null;
-    const path = location.hash.replace(/^#/, "") || "/";
+    const path = currentPath();
     if (needsLogin(path)) {
       location.replace("#/login"); // hashchange runs route() again
       return;
@@ -128,6 +137,7 @@ async function boot() {
         "Something went wrong drawing this screen. Your workout is safe on this phone. Reload to carry on.",
       );
     }
+    updateBanner.render();
     if (!keepScroll) window.scrollTo(0, 0);
     document.body.dataset.ready = "true";
   }
@@ -145,4 +155,9 @@ async function boot() {
   void sync.refreshStats();
 }
 
-void boot();
+// After boot, so saving about 50 files never competes with the first paint. Whatever boot did:
+// if this release can't start, the next one still has to be able to arrive.
+void boot().finally(() => updates.start(updateBanner.render));
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) void updates.check();
+});

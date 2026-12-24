@@ -1,7 +1,14 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["web/js/**", "web/config.js", "tests/**", "tools/**", "playwright.config.js"]
+    "includes": [
+      "web/js/**",
+      "web/config.js",
+      "web/sw.js",
+      "tests/**",
+      "tools/**",
+      "playwright.config.js"
+    ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
   "linter": { "enabled": true }

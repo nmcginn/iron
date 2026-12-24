@@ -258,3 +258,13 @@ The first pass and the full deploy both succeeded on 2026-12-23, and the maintai
 - **While an edit waits to save,** the detail screen shows the queued sets with no volume or records (the stored ones describe the old sets), and Delete is unavailable, because a delete could overtake the save and the save would bring the workout back. A refused (4xx) edit is never re-sent, so that one can be deleted.
 - **Going back to the list restores your place,** by fetching again as many rows as were loaded. Opening it from Home starts at the top.
 - **Dates use the phone's locale and time zone** through `Intl`; core takes both as options so tests pin them.
+
+### 37. Service worker details (M14)
+
+- **A release is cached whole and never patched file by file.** The roadmap asked for stale-while-revalidate on static files. With about 40 modules and no bundler, a signal lost half-way through revalidating would leave new modules importing from old ones, and the app would not start offline with a workout in progress (priority 1). So files come from the release's own cache, and what is refreshed in the background is the next release: it installs completely or not at all.
+- **`sw.js` is the release marker.** The deploy stamps the commit into it and `core/version.js` (`tools/write-version.mjs`) and uploads `sw.js` last, so a phone can't save a half-uploaded release. It imports nothing, because browsers re-check imports too, so its few routing rules live in it and not in `core/`. It is a classic script, which every browser supports.
+- **`index.html` and `config.js` are network-first with a 3 s limit** (PLAN § Risks). After one timeout the next file doesn't wait again, so a weak signal costs 3 s per open, not 6. A fresh `config.js` is kept. A fresh `index.html` is not, since offline it must match the files saved with it. For one visit after a deploy a new `index.html` can therefore run with the old CSS and JS.
+- **Only files on the precache list are ever answered from the cache,** matched without the query, so `/api/*` replies and sign-in codes never enter it.
+- **The update banner is hidden during a workout and while editing one.** It sticks to the bottom so it never moves a button, and nothing switches until Reload is tapped or every Tetsu tab is closed. The app also looks for a release when it comes back into view, at most hourly, because a home-screen app can go days without a page load.
+- **No service worker when the version is `dev`,** so `make run` always shows the file just edited. The e2e tests use a stamped release (`tests/e2e/release-server.js`).
+- **Tapping Sign in while offline explains itself.** The app can now be open with no network, and leaving for Google would have landed on the browser's error page.
