@@ -5,17 +5,17 @@
 // half-typed number isn't clobbered. *Structure* changes (add/remove/move) rebuild the cards.
 
 import { exerciseName } from "../core/custom-exercises.js";
-import { formatClock, formatDay } from "../core/format.js";
+import { formatClock, formatDay, lbToUnit, unitToLb } from "../core/format.js";
 import {
   addSet,
   moveExercise,
+  nudgeWeight,
   removeExercise,
   removeSet,
   setNotes,
   setReps,
   setWeight,
   toggleDone,
-  weightStep,
 } from "../core/workout.js";
 import { muscleLoad } from "../core/muscles.js";
 import { createBodyMapPanel } from "./bodymap.js";
@@ -39,6 +39,7 @@ export function mountWorkout(root, ctx, slot) {
     return () => {};
   }
 
+  const { unit } = ctx.store.loadPrefs(); // for the inputs only: `w` is always in pounds
   /** @type {{weight: HTMLInputElement, reps: HTMLInputElement, check: HTMLButtonElement, remove: HTMLButtonElement, row: HTMLElement}[][]} */
   let rows = [];
   const cards = h("div", { class: "cards" });
@@ -102,7 +103,7 @@ export function mountWorkout(root, ctx, slot) {
     const equipment = ctx.byId.get(w.exercises[ei]?.exercise_id ?? "")?.equipment ?? "";
     commit(
       field === "weight"
-        ? setWeight(w, ei, si, set.weight_lb + delta * weightStep(equipment))
+        ? setWeight(w, ei, si, nudgeWeight(set.weight_lb, delta, equipment, unit))
         : setReps(w, ei, si, set.reps + delta),
       "values",
     );
@@ -116,7 +117,9 @@ export function mountWorkout(root, ctx, slot) {
         const set = w?.exercises[ei]?.sets[si];
         if (!set) return;
         // Never overwrite the field being typed in.
-        if (document.activeElement !== r.weight) r.weight.value = String(set.weight_lb);
+        if (document.activeElement !== r.weight) {
+          r.weight.value = String(lbToUnit(set.weight_lb, unit));
+        }
         if (document.activeElement !== r.reps) r.reps.value = String(set.reps);
         r.check.setAttribute("aria-pressed", String(set.done));
         r.row.classList.toggle("is-done", set.done);
@@ -135,19 +138,23 @@ export function mountWorkout(root, ctx, slot) {
 
   /**
    * @param {number} ei @param {number} si @param {"weight" | "reps"} field
-   * @param {string} unit
    */
-  function field(ei, si, field, unit) {
+  function field(ei, si, field) {
+    const isWeight = field === "weight";
+    const name = isWeight ? `Weight in ${unit === "kg" ? "kilograms" : "pounds"}` : "Reps";
     const input = h("input", {
       class: "num",
       type: "text",
-      inputmode: field === "weight" ? "decimal" : "numeric",
+      inputmode: isWeight ? "decimal" : "numeric",
       autocomplete: "off",
-      "aria-label": `${field === "weight" ? "Weight in pounds" : "Reps"}, set ${si + 1}`,
+      "aria-label": `${name}, set ${si + 1}`,
       oninput: () => {
         const n = Number(input.value.replace(",", "."));
         if (!w || input.value.trim() === "") return;
-        commit(field === "weight" ? setWeight(w, ei, si, n) : setReps(w, ei, si, n), "values");
+        commit(
+          isWeight ? setWeight(w, ei, si, unitToLb(n, unit)) : setReps(w, ei, si, n),
+          "values",
+        );
       },
       // Typing replaces the old number instead of appending to "0".
       onfocus: () => input.select(),
@@ -162,7 +169,7 @@ export function mountWorkout(root, ctx, slot) {
       stepButton("step", `Decrease ${field}, set ${si + 1}`, () => nudge(ei, si, field, -1), "−"),
       input,
       stepButton("step", `Increase ${field}, set ${si + 1}`, () => nudge(ei, si, field, 1), "+"),
-      h("span", { class: "unit" }, unit),
+      h("span", { class: "unit" }, isWeight ? unit : "reps"),
     );
     return { group, input };
   }
@@ -195,8 +202,8 @@ export function mountWorkout(root, ctx, slot) {
       const exRows = [];
       const list = h("ol", { class: "sets" });
       ex.sets.forEach((_, si) => {
-        const weight = field(ei, si, "weight", "lb");
-        const reps = field(ei, si, "reps", "reps");
+        const weight = field(ei, si, "weight");
+        const reps = field(ei, si, "reps");
         const check = h(
           "button",
           {

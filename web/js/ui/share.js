@@ -41,8 +41,11 @@ export function mountShare(root, ctx, id) {
     title.textContent = formatDay(res.value.started_at);
     // The owner's own exercises come with the workout, and are known on this screen only.
     const exercises = mergeCatalog(ctx.catalog, customExercisesFrom(res.value.custom_exercises));
-    summaryBody = createSummaryBody(exercises);
-    summaryBody.update(summaryViewModel(res.value.summary, exercises.byId, { voice: "visitor" }));
+    const { unit } = ctx.store.loadPrefs(); // the visitor's own, if they use Tetsu
+    summaryBody = createSummaryBody(exercises, unit);
+    summaryBody.update(
+      summaryViewModel(res.value.summary, exercises.byId, { unit, voice: "visitor" }),
+    );
     body.replaceChildren(summaryBody.el);
   }
 

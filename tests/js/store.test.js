@@ -291,6 +291,19 @@ test("clearing the summary view only forgets that workout", () => {
   assert.equal(store.loadSummaryView("a"), null);
 });
 
+test("changing the unit forgets the cached summary, whichever workout it is", () => {
+  const session = fakeStorage();
+  const storage = fakeStorage();
+  const store = createStore(storage, quietLog(), session);
+  store.saveActive(active);
+  store.saveSummaryView("a", view);
+  store.clearSummaryViews();
+  assert.equal(store.loadSummaryView("a"), null);
+  assert.equal(session.data.size, 0);
+  assert.deepEqual(store.loadActive(), active);
+  createStore(storage, quietLog()).clearSummaryViews(); // no sessionStorage: must not throw
+});
+
 test("a corrupt or foreign cached summary is ignored, never thrown", () => {
   const session = fakeStorage({ "tetsu.summary.v2": "{not json" });
   const store = createStore(fakeStorage(), quietLog(), session);
@@ -385,12 +398,12 @@ test("custom exercises survive a reload, and corrupt settings read as none witho
 test("preferences and the rest being counted round-trip, and the rest can be cleared", () => {
   const storage = fakeStorage();
   const store = createStore(storage, quietLog());
-  assert.deepEqual(store.loadPrefs(), { rest_s: 90 });
+  assert.deepEqual(store.loadPrefs(), { rest_s: 90, unit: "lb" });
   assert.equal(store.loadRest(), null);
   const rest = { workout_id: "w1", started_at_ms: NOW, rest_s: 60 };
-  assert.deepEqual(store.savePrefs({ rest_s: 60 }), { ok: true });
+  assert.deepEqual(store.savePrefs({ rest_s: 60, unit: "kg" }), { ok: true });
   assert.deepEqual(store.saveRest(rest), { ok: true });
-  assert.deepEqual(store.loadPrefs(), { rest_s: 60 });
+  assert.deepEqual(store.loadPrefs(), { rest_s: 60, unit: "kg" });
   assert.deepEqual(store.loadRest(), rest);
   assert.deepEqual([...storage.data.keys()].sort(), ["tetsu.prefs.v1", "tetsu.rest.v1"]);
   assert.deepEqual(store.clearRest(), { ok: true });
@@ -400,7 +413,7 @@ test("preferences and the rest being counted round-trip, and the rest can be cle
 test("corrupt preferences or a corrupt rest give the default, and no copy is kept", () => {
   const storage = fakeStorage({ [KEYS.prefs]: "{oops", [KEYS.rest]: '{"workout_id":"w1"}' });
   const store = createStore(storage, quietLog());
-  assert.deepEqual(store.loadPrefs(), { rest_s: 90 });
+  assert.deepEqual(store.loadPrefs(), { rest_s: 90, unit: "lb" });
   assert.equal(store.loadRest(), null);
   assert.equal(storage.data.size, 2);
 });

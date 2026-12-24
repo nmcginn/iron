@@ -151,6 +151,8 @@ Tick each one on the real site:
   unlock it. On Android, keep the workout open until zero: the phone buzzes once.
 - [ ] On Home, tap **New routine**, make one and start it: the rows hold your last weights. On another
   phone signed in to the same account, it is on Home by name.
+- [ ] On your phone, choose **Kilograms** in Settings and type 102.5 into a set: the whole number is
+  readable in its box, in that phone's own font.
 
 If the last two assumptions turn out to be wrong, note it in a PR comment; the next night's session
 will fix the app.
