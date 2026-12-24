@@ -87,12 +87,13 @@ export function updateBodyMap(container, load, preview) {
 }
 
 /**
- * A map with its screen-reader label and a one-line caption. Both screens use this, so the
+ * A map with its screen-reader label and a one-line caption. Every screen uses this, so the
  * words and the colours always say the same thing.
  *
+ * @param {{verb?: string}} [options] how the caption starts; see `describeLoad`
  * @returns {{el: HTMLElement, update: (load: Load, preview?: Load) => void}}
  */
-export function createBodyMapPanel() {
+export function createBodyMapPanel({ verb } = {}) {
   const map = document.createElement("div");
   map.setAttribute("role", "img");
   renderBodyMap(map);
@@ -106,7 +107,7 @@ export function createBodyMapPanel() {
     el,
     update(load, preview) {
       updateBodyMap(map, load, preview);
-      const words = describeLoad(load);
+      const words = describeLoad(load, verb);
       map.setAttribute("aria-label", words);
       if (caption.textContent !== words) caption.textContent = words;
     },

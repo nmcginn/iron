@@ -21,6 +21,7 @@ import { formatDuration, formatVolume, formatWeight } from "./format.js";
  *   records: {label: string, detail: string}[],
  *   firsts: string[],
  *   perExercise: {name: string, volume: string, topSet: string}[],
+ *   exerciseIds: string[],
  *   fun: string | null,
  * }} SummaryView  every field is plain JSON, so it can be cached as it is
  */
@@ -103,6 +104,7 @@ export function summaryViewModel(summary, catalogById) {
       volume: formatVolume(entry.volume_lb),
       topSet: setText(entry.top_set),
     })),
+    exerciseIds: summary.per_exercise.map((entry) => entry.exercise_id),
     fun: funEquivalent(summary.volume_lb)?.text ?? null,
   };
 }
@@ -138,6 +140,7 @@ export function isSummaryView(value) {
     !!v.totals &&
     Array.isArray(v.records) &&
     Array.isArray(v.firsts) &&
-    Array.isArray(v.perExercise)
+    Array.isArray(v.perExercise) &&
+    Array.isArray(v.exerciseIds)
   );
 }

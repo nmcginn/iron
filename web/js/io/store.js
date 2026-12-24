@@ -18,7 +18,9 @@ export const KEYS = {
   editing: "tetsu.editing.v1", // changes to a past workout that haven't been saved yet
   pending: "tetsu.pending.v1",
   stats: "tetsu.stats.v1",
-  summary: "tetsu.summary.v1", // sessionStorage: the last summary shown, so a reload needs no network
+  // sessionStorage: the last summary shown, so a reload needs no network. v2 added the exercise
+  // ids for the muscle map. A v1 copy has no migration: it is ignored and fetched again.
+  summary: "tetsu.summary.v2",
   activeCorrupt: "tetsu.active-corrupt.v1",
   editingCorrupt: "tetsu.editing-corrupt.v1",
   pendingCorrupt: "tetsu.pending-corrupt.v1",

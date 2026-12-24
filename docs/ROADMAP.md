@@ -14,9 +14,9 @@ If a task is larger than one PR, land the smallest **complete** slice: one the m
 
 Update this at the end of every session.
 
-- Current: M0 to M14 are done. With `make run` a person can start a workout, pick exercises (a front and back muscle map lights up as they are added), log sets, finish and see a summary with records, a comparison to their best and a fun equivalent, with local-first saving and retry. It installs to the home screen and opens, logs and finishes a workout with no network. Past workouts can be listed, viewed, edited, deleted and repeated. Tetsu is deployed on AWS since 2026-12-23 (D35): the backend (`tetsu-lambda` on DynamoDB, `tetsu-presignup`), Google sign-in through Cognito with the invite-only refusal, and hosting all work on the real site. Every merge to `master` that passes CI now deploys (`AUTO_DEPLOY` is on), so `master` is production. Not yet: the muscle map on the summary (M16), share links (M17), custom exercises (M15).
-- Next up: M16, then M17 (together, issue #22), then M15. The maintainer put sharing ahead of custom exercises (D38).
-- Open PRs waiting on review: none from the loop.
+- Current: M0 to M14 and M16 are done. With `make run` a person can start a workout, pick exercises (a front and back muscle map lights up as they are added), log sets, finish and see a summary with records, a comparison to their best, a fun equivalent and the map of what was worked, with local-first saving and retry. It installs to the home screen and opens, logs and finishes a workout with no network. Past workouts can be listed, viewed, edited, deleted and repeated. Tetsu is deployed on AWS since 2026-12-23 (D35): the backend (`tetsu-lambda` on DynamoDB, `tetsu-presignup`), Google sign-in through Cognito with the invite-only refusal, and hosting all work on the real site. Every merge to `master` that passes CI now deploys (`AUTO_DEPLOY` is on), so `master` is production. Not yet: share links (M17), custom exercises (M15).
+- Next up: M17, which finishes issue #22, then M15. The maintainer put sharing ahead of custom exercises (D38).
+- Open PRs waiting on review: M16 (`nightly/2026-12-23-summary-muscle-map`). M17 needs it merged.
 - Maintainer to-dos. None of these block the loop:
   - Confirm the two smoke-test items not yet reported (`docs/DEPLOY.md` step 7): a second workout's summary compares against the first, and a set logged with the network off survives a reload.
   - Try the installed app on a real phone, which no test here can do (`docs/DEPLOY.md` step 7, last two items).
@@ -31,26 +31,6 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 ---
 
 ## Open
-
-### M16: Muscle map on the summary screen
-
-- [ ] **The end-of-workout summary shows the front and back muscle map, lit for the exercises just done.**
-  *Needs:* M6, M7. First half of issue #22. M17 reuses what this builds.
-
-  - `web/js/core/summary-view.js`: add `exerciseIds: string[]` to `SummaryView`, taken from `summary.per_exercise` in order. `isSummaryView` requires it.
-  - `web/js/io/store.js`: the cached shape changed, so the key becomes `tetsu.summary.v2`. No migration function is needed: this is a `sessionStorage` convenience copy (D30), so a v1 value is ignored and the summary is fetched again. Say so in a comment.
-  - `web/js/core/muscles.js`: `describeLoad(load, verb = "Working")`, so the summary can say "Worked: Chest, Triceps. Also: Front delts." The workout screen and picker keep "Working".
-  - `web/js/ui/bodymap.js`: `createBodyMapPanel({ verb })` passes it through.
-  - New `web/js/ui/summary-body.js`: `createSummaryBody({ byId })` returns `{ el, update(view), destroy() }`. Move the drawing out of `mountSummary` into it: headline, count-up volume, comparison, totals, fun line, map, records, firsts and exercises. `ui/summary.js` keeps what belongs to the owner: the banner, saving, offline and failed states, the "Saved ✓" line and **Done**. M17 draws the share screen with the same function, so the two can't drift apart.
-  - The map sits after the fun line and before Records. Build the panel **once per visit**. The summary redraws on every sync event, and a redraw may only toggle classes, never rebuild the SVG (priority 3).
-  - `muscleLoad(view.exerciseIds, byId)` decides the colours. If the result is empty (no exercise is in the catalog), leave the whole panel out rather than show an unlit body.
-  - Add the new module to `PRECACHE` in `web/sw.js` (`tests/js/pwa.test.js` checks) and to `docs/ARCHITECTURE.md`.
-
-  *Acceptance:*
-  - Node: `summaryViewModel` keeps exercise order in `exerciseIds`. A cached view without `exerciseIds`, a leftover v1 key and corrupt JSON all read as "nothing cached". `describeLoad` with each verb.
-  - Playwright at 380 and 1280 px: finishing a workout with one chest exercise lights `chest` as primary on the summary, and the caption says "Worked". Reloading the summary shows the same map. A sync event while the summary is open keeps the same SVG node. No horizontal scroll at 320 px.
-  - The existing count-up, reduced-motion, saving and offline summary tests still pass unchanged.
-  - The PR description says "Part of #22" and uses no closing keyword, because the issue stays open until M17 ships.
 
 ### M17: Share a workout by public link
 
@@ -157,6 +137,7 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 - **M12: Deploy workflow and runbook.** `.github/workflows/deploy.yml` (CI-gated on `master`, `first_pass` for the first apply, generated `web/config.js`, S3 sync, invalidation), `docs/DEPLOY.md`, and `tools/write-config*.mjs`, with tests tying the workflow, runbook and `.tf` names together (D33).
 - **M13: History.** `#/history` (paged on scroll), `#/history/<id>` with Edit, Delete and Repeat, the last 3 workouts on Home, edits in their own storage slot, `core/routes.js`, `core/history-view.js`, and a queue fix so an edit made during a save is never dropped (D36).
 - **M14: Installable, offline PWA.** `manifest.webmanifest`, the plate icon and `tools/render-icons.mjs`, `sw.js` with one cache per release, `core/updates.js` + `io/updates.js` + the "Update available" banner, `tools/write-version.mjs` in the deploy, and offline and update e2e tests against a stamped release (D37).
+- **M16: Muscle map on the summary screen.** The end-of-workout summary shows what was worked ("Worked: Chest. Also: …"), and `ui/summary-body.js` now draws the summary for any screen, ready for M17 (D39).
 
 ---
 

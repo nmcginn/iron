@@ -2,7 +2,7 @@
 
 ## Shape
 
-*As of M14, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
+*As of M14 and M16, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
 
 ```
 Cargo.toml                    workspace (edition 2024, lints, size-optimised release profile, `s` + thin LTO)
@@ -40,7 +40,7 @@ web/                          served as-is; no build step
   js/main.js                  boot, `ctx` and the hash router (M5; sets body[data-ready])
   js/core/                    pure: workout, search, format, backoff, uuid7 (M4); pending (save outcomes, M5); regions (M2), version; muscles (M6); fun, summary-view (M7); pkce, tokens (M11); routes, history-view (M13); updates (when to offer a new release, M14)
   js/io/                      store.js (localStorage adapter, M4; sessionStorage cache of the last summary view, M7); api.js (fetch + auth header), sync.js (pending queue + retry), catalog.js (M5); auth.js (Cognito sign-in, token refresh; M11); updates.js (registers sw.js, notices and applies a new release; M14)
-  js/ui/                      dom.js (h, btn), home, workout, picker, pending (banner), summary (M5, full view M7); bodymap, body-data (M6); login (M11); history, history-detail, history-row, confirm (the ask-before-deleting panel), slot (which workout the workout screen and picker work on: in progress or being edited) (M13); update-banner (M14)
+  js/ui/                      dom.js (h, btn), home, workout, picker, pending (banner), summary (which state to show, M5), summary-body (the summary itself, for any screen that has one, M16); bodymap, body-data (M6); login (M11); history, history-detail, history-row, confirm (the ask-before-deleting panel), slot (which workout the workout screen and picker work on: in progress or being edited) (M13); update-banner (M14)
 tests/
   js/                         node --test: core units, boundary, budget, catalog, infra-guard (M9), deploy and write-config (M12: workflow, runbook and .tf names agree), pwa and updates (M14)
   e2e/                        Playwright specs against tetsu-local; fixtures.js gives each test its own dev user (M5); release-server.js plays the deployed site, stamped and able to publish a new release (M14)

@@ -266,6 +266,7 @@ const view = {
   records: [],
   firsts: ["Cable Lateral Raise"],
   perExercise: [],
+  exerciseIds: ["0178"],
   fun: "about 28 bowling balls",
 };
 
@@ -291,12 +292,21 @@ test("clearing the summary view only forgets that workout", () => {
 });
 
 test("a corrupt or foreign cached summary is ignored, never thrown", () => {
-  const session = fakeStorage({ "tetsu.summary.v1": "{not json" });
+  const session = fakeStorage({ "tetsu.summary.v2": "{not json" });
   const store = createStore(fakeStorage(), quietLog(), session);
   assert.equal(store.loadSummaryView("a"), null);
-  session.data.set("tetsu.summary.v1", JSON.stringify({ id: "a", view: { headline: 3 } }));
+  session.data.set("tetsu.summary.v2", JSON.stringify({ id: "a", view: { headline: 3 } }));
   assert.equal(store.loadSummaryView("a"), null);
   store.clearSummaryView("a"); // unreadable: must not throw
+});
+
+test("a summary cached before the muscle map existed is fetched again, not shown without it", () => {
+  const { exerciseIds: _ids, ...old } = view;
+  const session = fakeStorage({ "tetsu.summary.v1": JSON.stringify({ id: "a", view: old }) });
+  const store = createStore(fakeStorage(), quietLog(), session);
+  assert.equal(store.loadSummaryView("a"), null, "a leftover v1 key");
+  session.data.set("tetsu.summary.v2", JSON.stringify({ id: "a", view: old }));
+  assert.equal(store.loadSummaryView("a"), null, "the old shape under the new key");
 });
 
 test("a blocked or full sessionStorage never breaks the summary", () => {

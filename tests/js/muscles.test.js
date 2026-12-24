@@ -66,6 +66,14 @@ test("describeLoad lists regions in body order, whatever order they were added",
   assert.equal(describeLoad(muscleLoad(["pushdown"], BY_ID)), "Working: Triceps.");
 });
 
+test("describeLoad says Worked for a finished workout, in both halves of the sentence", () => {
+  assert.equal(
+    describeLoad(muscleLoad(["bench"], BY_ID), "Worked"),
+    "Worked: Chest. Also: Front delts, Triceps.",
+  );
+  assert.equal(describeLoad(muscleLoad(["bench"], BY_ID), "Working").split(":")[0], "Working");
+});
+
 test("every region has a polygon in some view, and body-data names no unknown region", () => {
   const drawn = new Set([...Object.keys(BODY.front), ...Object.keys(BODY.back)]);
   for (const id of REGION_IDS) assert.ok(drawn.has(id), `${id} has no polygon`);

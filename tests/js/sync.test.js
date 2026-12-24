@@ -199,6 +199,7 @@ test("a successful save forgets the cached summary view of that workout, so an e
     records: [],
     firsts: [],
     perExercise: [],
+    exerciseIds: [],
     fun: null,
   };
   store.saveSummaryView("a", stale);
