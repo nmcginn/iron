@@ -150,6 +150,7 @@ export function createApi({
       apiFetch(`/routines/${encodeURIComponent(routine.id)}`, { method: "PUT", body: routine }),
     /** @param {string} id */
     deleteRoutine: (id) => apiFetch(`/routines/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    exportAll: () => apiFetch("/export"),
     /**
      * A workout someone shared. It never touches the sign-in, not even to refresh or drop it: the
      * page is public, so an expired session must not be able to break it.

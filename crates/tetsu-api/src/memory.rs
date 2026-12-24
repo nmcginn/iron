@@ -9,7 +9,9 @@ use time::OffsetDateTime;
 use tokio::sync::RwLock;
 use uuid::Uuid;
 
-use crate::store::{Change, Loaded, Shared, Store, StoreError, StoredWorkout, lowest_id_since};
+use crate::store::{
+    Change, Export, Loaded, Shared, Store, StoreError, StoredWorkout, lowest_id_since,
+};
 
 #[derive(Default)]
 struct UserData {
@@ -197,6 +199,15 @@ impl Store for MemoryStore {
         let users = self.users.read().await;
         Ok(users.get(user).map_or_else(Vec::new, |u| {
             u.workouts.values().map(|w| w.workout.clone()).collect()
+        }))
+    }
+
+    async fn export(&self, user: &str) -> Result<Export, StoreError> {
+        let users = self.users.read().await;
+        Ok(users.get(user).map_or_else(Export::default, |u| Export {
+            workouts: u.workouts.values().map(|w| w.workout.clone()).collect(),
+            custom_exercises: u.custom_exercises.values().cloned().collect(),
+            routines: u.routines.values().cloned().collect(),
         }))
     }
 
