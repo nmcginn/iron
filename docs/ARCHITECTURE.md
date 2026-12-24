@@ -2,7 +2,7 @@
 
 ## Shape
 
-*As of M21. Update in every PR that adds, moves, or removes a module.*
+*As of M23. Update in every PR that adds, moves, or removes a module.*
 
 ```
 Cargo.toml                    workspace (edition 2024, lints, size-optimised release profile, `s` + thin LTO)
@@ -15,6 +15,7 @@ crates/
     src/metrics.rs            volume, exercise_volume, epley; integer-tenths helpers (D19)
     src/stats.rs              Stats, ExerciseStats; apply, rebuild, rebuild_before (D21), latest_sort_key (D23)
     src/summary.rs            summarize(): Summary, RecordHit, PerExercise
+    src/progress.rs           ProgressPoint::of(): one workout as the Progress charts need it, from the same functions as records (M23)
     src/custom.rs             CustomExercise, Equipment, Region; validate_custom_exercise() (M15)
     src/routine.rs            Routine; validate_routine() (M22)
   tetsu-card/                 pure: the link-preview card (M18, D41); tests/card.rs saves every picture to target/tmp/cards/
@@ -24,11 +25,11 @@ crates/
     fonts/                    Barlow Condensed (SIL OFL)
   tetsu-api/
     src/lib.rs                router(AppState { version, auth, store, site_url }); GET /api/health
-    src/routes.rs             stats, workout, sharing, custom-exercise and routine (M22) handlers per PLAN § API; the fast path vs rebuild save (D23); `get_shared` is the one that takes no user (M17)
+    src/routes.rs             stats, workout, sharing, custom-exercise and progress routine (M22) handlers per PLAN § API; the fast path vs rebuild save (D23); `get_shared` is the one that takes no user (M17)
     src/preview.rs            GET /s/{id} and its card.png: what a shared link opens first (M18)
     src/error.rs              ApiError: status + `{"error": …}` body for every failure
     src/auth.rs               AuthMode and the UserId extractor: Dev bearer (local only) | API Gateway JWT claims
-    src/store.rs              Store trait (load, get_*, list, all_workouts, atomic commit, the share link calls of M17, custom exercises of M15, routines of M22), StoreError
+    src/store.rs              Store trait (load, get_*, list, all_workouts, atomic commit, the share link calls of M17, custom exercises of M15, workouts_since of M23), lowest_id_since() (the key range for a start time), routines of M22), StoreError
     src/memory.rs             MemoryStore (tests, make run), with a commit counter and forced conflicts
     tests/api.rs              every route and status code through the real router (oneshot)
     src/dynamo.rs             DynamoStore, the only AWS SDK user; pure item marshalling, commit request and cancellation mapping, tested without a client (M8, D26)
@@ -46,9 +47,10 @@ web/                          served as-is; no build step
   data/exercises.json         generated catalog, committed (M2)
   data/instructions.json      generated English steps, fetched on the first How to tap (M2, M20)
   js/main.js                  boot, `ctx` and the hash router (M5; sets body[data-ready])
-  js/core/                    pure: workout, search, format (and the only place that knows kilograms, M21), backoff, uuid7 (M4); pending (save outcomes, M5); regions (M2), version; muscles (M6); fun, summary-view (M7); pkce, tokens (M11); routes, history-view (M13); updates (when to offer a new release, M14, and who gets the app saved offline, M17); share (sharing's rules and words, M17); custom-exercises (what makes a valid one, merging them into the catalog, what still has to be sent, and every exercise's name; M15); synced-list (the rules of a list kept on the phone and the server) and routines (M22); prefs (this phone's preferences) and rest (the rest timer) (M19)
-  js/io/                      store.js (localStorage adapter, M4; sessionStorage cache of the last summary view, M7); api.js (fetch + auth header), sync.js (pending queue + retry), catalog.js (the exercise list, M5, and the steps, fetched on the first How to, M20); auth.js (Cognito sign-in, token refresh; M11); updates.js (registers sw.js, notices and applies a new release; M14); custom-exercises.js (keeps them in step with the server, one request at a time; M15), routines.js, and synced-list.js, which does the work for both (M22)
-  js/ui/                      dom.js (h, btn), home, workout, picker, pending (banner), summary (which state to show, M5), summary-body (the summary itself, for any screen that has one, M16); bodymap, body-data (M6); login (M11); history, history-detail, history-row, confirm (the ask-before-deleting panel), share-panel (Share, Send, Copy and Stop, on the summary and history-detail) and share (the public page) (M17); slot (which workout the workout screen and picker work on: in progress or being edited, M13; or a routine, M22); update-banner (M14); exercise-form (make, change or delete an exercise, M15); how-to (the How to button and its panel, for the picker and the workout card, M20); routine-form (the same for a routine) and start-from (what Repeat and a routine share: the question, the stats, the new workout) (M22); rest-bar (the countdown on the workout screen) and settings (M19)
+  js/core/                    pure: workout, search, format (and the only place that knows kilograms, M21), backoff, uuid7 (M4); pending (save outcomes, M5); regions (M2), version; muscles (M6); fun, summary-view (M7); pkce, tokens (M11); routes, history-view (M13); updates (when to offer a new release, M14, and who gets the app saved offline, M17); share (sharing's rules and words, M17); custom-exercises (what makes a valid one, merging them into the catalog, what still has to be sent, and every exercise's name; M15); synced-list (the rules of a list kept on the phone and the server) and routines (M22); prefs (this phone's preferences) and rest (the rest timer) (M19); progress (weeks in the phone's time zone, volume and sets per week) and chart (where bars, points and axis lines go) (M23)
+  js/io/                      store.js (localStorage adapter, M4; sessionStorage cache of the last summary view, M7); api.js (fetch + auth header), sync.js (pending queue + retry), catalog.js (the exercise list, M5, and the steps, fetched on the first How to, M20); auth.js (Cognito sign-in, token refresh; M11); updates.js (registers sw.js, notices and applies a new release; M14); custom-exercises.js (keeps them in step with the server, one request at a time; M15); progress.js (a year of points, kept for 10 minutes or until a workout changes; M23)
+M15), routines.js, and synced-list.js, which does the work for both (M22)
+  js/ui/                      dom.js (h, btn, svg), home, workout, picker, pending (banner), summary (which state to show, M5), summary-body (the summary itself, for any screen that has one, M16); bodymap, body-data (M6); login (M11); history, history-detail, history-row, confirm (the ask-before-deleting panel), share-panel (Share, Send, Copy and Stop, on the summary and history-detail) and share (the public page) (M17); slot (which workout the workout screen and picker work on: in progress or being edited, M13; or a routine, M22); update-banner (M14); exercise-form (make, change or delete an exercise, M15); how-to (the How to button and its panel, for the picker and the workout card, M20); routine-form (the same for a routine) and start-from (what Repeat and a routine share: the question, the stats, the new workout) (M22); rest-bar (the countdown on the workout screen) and settings (M19); progress and chart (SVG from core/chart.js) (M23)
 tests/
   js/                         node --test: core units, boundary, budget, catalog, infra-guard (M9; also pins the open API routes, M17), deploy and write-config (M12: workflow, runbook and .tf names agree), pwa and updates (M14)
   e2e/                        Playwright specs against tetsu-local; fixtures.js gives each test its own dev user (M5); release-server.js plays the deployed site, stamped and able to publish a new release (M14)

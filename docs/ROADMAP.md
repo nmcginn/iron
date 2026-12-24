@@ -44,28 +44,6 @@ Every task here also does these, so they aren't repeated below:
 - Keep `web/css/app.css` under 15 KB. It was 11.4 KB when these were planned, and all eight tasks share what is left. Reuse existing classes first. If a task can't fit, ask an open question; don't raise the cap.
 - Check every new screen and control at 320, 380 and 1280 px.
 
-### M23: Progress: weekly volume and sets per muscle
-
-- [ ] **A Progress screen shows volume per week and how many sets each muscle got.**
-  *Needs:* M21 (units). Contracts: PLAN § Progress, § API, § Storage.
-
-  **Server**
-  - `crates/tetsu-core/src/progress.rs`: `ProgressPoint::of(&Workout)`, built on `ExerciseBests` and `volume`, so a chart can never disagree with a record.
-  - `store.rs`: `workouts_since(user, since)`: one `Query`, eventually consistent, bounded by the UUIDv7 key for `since` minus one day. The handler then drops anything with `started_at < since` and sorts oldest first. Keep the key arithmetic a pure function.
-  - `GET /api/progress?since=`. A missing or malformed `since` is a 400.
-
-  **Client**
-  - `core/progress.js`: `weekStart(iso, { timeZone })` (Monday), `weeklyVolume(points, { weeks, now, timeZone })` with empty weeks as 0, and `weeklySets(points, byId, { week, timeZone })`, most first, with a secondary muscle counting half a set.
-  - `core/chart.js`: pure geometry (bar rectangles, line points, round axis steps). M24 uses it too.
-  - `ui/chart.js`: SVG from that geometry. No chart library.
-  - `ui/progress.js`, route `#/progress`, linked from Home. Volume for the last 12 weeks as bars, then sets per muscle for one week, starting with this one, with previous and next.
-  - The reply is kept in `ctx` until a workout is saved or deleted, or 10 minutes pass, so moving around costs one request.
-
-  *Acceptance:*
-  - Rust: a property test that the best e1RM, heaviest and most reps over all points equal `Stats::rebuild`'s. The route: a new account gets an empty list, bad `since`, another user's data never appears. The key bound includes a workout started exactly at `since`.
-  - Node: a workout at 11 pm Sunday falls in different weeks in two time zones. A week with a clock change. Weeks across New Year. An empty week. Three sets of an exercise add 3 to its primary muscles and 1.5 to its secondary ones, and a muscle that is primary in one exercise and secondary in another gets the sum. A deleted custom exercise adds to volume and to no muscle.
-  - Playwright: numbers match a hand-worked example, which the PR shows. Empty account, offline, and a 500 then **Try again**. Every value is also there as text, not only as a bar. kg.
-
 ### M24: Progress for one exercise
 
 - [ ] **A chart of one exercise over the last year, reached from Progress and from a workout's page.**
@@ -139,6 +117,7 @@ Every task here also does these, so they aren't repeated below:
 - **M19: Rest timer and a Settings screen.** Ticking a set starts a rest countdown in a bar at the bottom of the workout, with +30 s and Skip, and `#/settings` picks its length or turns it off (D44).
 - **M22: Named routines.** Name a list of exercises, start it from Home in one tap, or save one from a workout: `/api/routines`, `core/` and `io/synced-list.js` shared with custom exercises, `ui/routine-form.js`, and `ui/start-from.js` shared with Repeat (D46).
 - **M21: Show weights in kilograms.** Settings has Pounds or Kilograms, for everything the app shows and takes. Storage, the API and link previews stay in pounds. Also: the numbers in the weight and reps boxes are no longer cut off on small and wide screens (D47).
+- **M23: Progress.** `#/progress` shows volume per week for the last 12 weeks and sets per muscle for any week of the last 52, from one small point per workout (`GET /api/progress`) (D48).
 - **M20: Exercise instructions.** A **How to** button in the picker and on the workout card opens an exercise's steps in place, from `data/instructions.json`, fetched on the first tap and there offline in the installed app (D45).
 
 ---
