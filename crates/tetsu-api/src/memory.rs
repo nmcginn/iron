@@ -5,10 +5,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 use tetsu_core::{CustomExercise, ExerciseId, Routine, Stats, Workout};
+use time::OffsetDateTime;
 use tokio::sync::RwLock;
 use uuid::Uuid;
 
-use crate::store::{Change, Export, Loaded, Shared, Store, StoreError, StoredWorkout};
+use crate::store::{
+    Change, Export, Loaded, Shared, Store, StoreError, StoredWorkout, lowest_id_since,
+};
 
 #[derive(Default)]
 struct UserData {
@@ -205,6 +208,18 @@ impl Store for MemoryStore {
             workouts: u.workouts.values().map(|w| w.workout.clone()).collect(),
             custom_exercises: u.custom_exercises.values().cloned().collect(),
             routines: u.routines.values().cloned().collect(),
+        }))
+    }
+
+    async fn workouts_since(
+        &self,
+        user: &str,
+        since: OffsetDateTime,
+    ) -> Result<Vec<Workout>, StoreError> {
+        let users = self.users.read().await;
+        Ok(users.get(user).map_or_else(Vec::new, |u| {
+            let recent = u.workouts.range(lowest_id_since(since)..);
+            recent.map(|(_, w)| w.workout.clone()).collect()
         }))
     }
 

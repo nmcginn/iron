@@ -4,12 +4,16 @@ mod common;
 
 use common::*;
 use proptest::prelude::*;
-use tetsu_core::{ExerciseEntry, SetEntry, Stats, Workout, summarize, validate};
+use tetsu_core::{
+    ExerciseEntry, ProgressPoint, RecordValue, SetEntry, Stats, Workout, summarize, validate,
+};
 use time::Duration;
 
 fn arb_set() -> impl Strategy<Value = SetEntry> {
-    // Tenths of a pound, so weights are already "normalised": 0.0 ..= 1000.0.
-    (0u32..=10_000, 1u32..=100).prop_map(|(tenths, reps)| SetEntry {
+    // Tenths of a pound, so weights are already "normalised": 0.0 ..= 1000.0. Bodyweight sets are
+    // common, or most_reps would hardly ever be tested.
+    let tenths = prop_oneof![1 => Just(0u32), 3 => 0u32..=10_000];
+    (tenths, 1u32..=100).prop_map(|(tenths, reps)| SetEntry {
         weight_lb: f64::from(tenths) / 10.0,
         reps,
     })
@@ -76,6 +80,32 @@ proptest! {
             prop_assert!(!s.firsts.contains(&r.exercise_id));
         }
         prop_assert_eq!(s.is_volume_record, s.previous_best_volume_lb.is_some_and(|p| s.volume_lb > p));
+    }
+
+    #[test]
+    fn the_best_of_every_progress_point_is_the_record(history in arb_history()) {
+        let points: Vec<ProgressPoint> = history.iter().map(ProgressPoint::of).collect();
+        let stats = Stats::rebuild(&history);
+        let best = |values: &mut dyn Iterator<Item = Option<f64>>| values.flatten().reduce(f64::max);
+        let record = |r: &Option<RecordValue>| r.as_ref().map(|r| r.value);
+
+        let volume = best(&mut points.iter().map(|p| Some(p.volume_lb)));
+        prop_assert_eq!(volume.filter(|v| *v > 0.0), record(&stats.best_workout_volume_lb));
+        for (id, s) in &stats.exercises {
+            let done: Vec<_> = points
+                .iter()
+                .flat_map(|p| &p.exercises)
+                .filter(|e| e.exercise_id == *id)
+                .collect();
+            prop_assert_eq!(done.len(), s.times_done as usize);
+            prop_assert_eq!(best(&mut done.iter().map(|e| e.heaviest_lb)), record(&s.heaviest_lb));
+            prop_assert_eq!(best(&mut done.iter().map(|e| e.best_e1rm_lb)), record(&s.best_e1rm_lb));
+            let reps = best(&mut done.iter().map(|e| e.most_reps.map(f64::from)));
+            prop_assert_eq!(reps, record(&s.most_reps));
+        }
+        let exercises: usize = points.iter().map(|p| p.exercises.len()).sum();
+        let counted: u32 = stats.exercises.values().map(|s| s.times_done).sum();
+        prop_assert_eq!(exercises, counted as usize);
     }
 
     #[test]

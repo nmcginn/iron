@@ -153,6 +153,8 @@ Tick each one on the real site:
   phone signed in to the same account, it is on Home by name.
 - [ ] On your phone, choose **Kilograms** in Settings and type 102.5 into a set: the whole number is
   readable in its box, in that phone's own font.
+- [ ] Open **Progress** from Home: this week's volume is the sum of this week's workouts in History. It is
+  the first use of a key range on the real table.
 - [ ] On an iPhone, open Tetsu **from the home screen**, tap **Settings**, **Export data**, then **CSV**:
   the share sheet opens and **Save to Files** saves a file you can open. Do the same for **JSON**. Then
   close the sheet without choosing: no error appears. On Android, check that both files can be saved too.

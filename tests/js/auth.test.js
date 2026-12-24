@@ -491,3 +491,21 @@ test("dev_mode_counts_as_having_access_though_it_holds_no_tokens", () => {
   assert.equal(dev.isSignedIn(), false);
   assert.equal(dev.hasAccess(), true);
 });
+
+test("the_session_survives_a_token_refresh_and_changes_when_someone_else_signs_in", async () => {
+  const s = setup({ replies: [OK("new-access")] });
+  assert.equal(s.auth.session(), null);
+  signedInState(s, 3_600_000);
+  const mine = s.auth.session();
+  assert.ok(mine);
+  await s.auth.refresh();
+  assert.equal((await s.auth.getAccessToken()).token, "new-access");
+  assert.equal(s.auth.session(), mine);
+  // Another tab signs someone in, which this one only sees in storage.
+  s.storage.setItem(
+    AUTH_KEYS.tokens,
+    JSON.stringify({ access_token: "a", refresh_token: "refresh-2", expires_at_ms: 9e12 }),
+  );
+  assert.notEqual(s.auth.session(), mine);
+  assert.ok(s.auth.session());
+});

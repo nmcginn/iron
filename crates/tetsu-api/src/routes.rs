@@ -1,5 +1,5 @@
-//! The `/api` handlers for stats, workouts, sharing, custom exercises, routines and export
-//! (PLAN § API, § Storage, § Sharing, § Custom exercises, § Routines, § Export).
+//! The `/api` handlers for stats, workouts, sharing, custom exercises, routines, progress and
+//! export (PLAN § API, § Storage, § Sharing, § Custom exercises, § Routines, § Progress, § Export).
 //!
 //! Saving has two paths. The common one, a workout newer than everything stored, folds
 //! into the current stats in one step. Anything else (an edit, a delete, a back-dated
@@ -20,10 +20,10 @@ use axum::{
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tetsu_core::{
-    CustomExercise, ExerciseId, Routine, Stats, Summary, Workout, summarize, validate,
-    validate_custom_exercise, validate_routine,
+    CustomExercise, ExerciseId, ProgressPoint, Routine, Stats, Summary, Workout, summarize,
+    validate, validate_custom_exercise, validate_routine,
 };
-use time::OffsetDateTime;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
 
 use crate::{
@@ -59,6 +59,7 @@ pub fn routes() -> Router<AppState> {
             "/api/exercises/custom/{id}",
             put(put_custom_exercise).delete(delete_custom_exercise),
         )
+        .route("/api/progress", get(get_progress))
         .route("/api/routines", get(list_routines))
         .route(
             "/api/routines/{id}",
@@ -533,5 +534,34 @@ async fn list_workouts(
     Ok(Json(ListResponse {
         items: rows.into_iter().map(Into::into).collect(),
         next_cursor,
+    }))
+}
+
+#[derive(Deserialize)]
+struct ProgressParams {
+    since: String,
+}
+
+#[derive(Serialize)]
+struct ProgressResponse {
+    items: Vec<ProgressPoint>,
+}
+
+async fn get_progress(
+    State(state): State<AppState>,
+    UserId(user): UserId,
+    params: Result<Query<ProgressParams>, QueryRejection>,
+) -> Result<Json<ProgressResponse>, ApiError> {
+    let since = params
+        .ok()
+        .and_then(|Query(p)| OffsetDateTime::parse(&p.since, &Rfc3339).ok())
+        .ok_or_else(|| {
+            ApiError::BadRequest("since must be a time like 2026-01-31T00:00:00Z.".to_owned())
+        })?;
+    let mut workouts = state.store.workouts_since(&user, since).await?;
+    workouts.retain(|w| w.started_at >= since);
+    workouts.sort_by_key(Workout::sort_key);
+    Ok(Json(ProgressResponse {
+        items: workouts.iter().map(ProgressPoint::of).collect(),
     }))
 }

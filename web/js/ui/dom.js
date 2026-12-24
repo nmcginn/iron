@@ -39,3 +39,14 @@ export function h(tag, attrs, ...children) {
  */
 export const btn = (cls, text, onclick) =>
   h("button", { class: `btn ${cls}`, type: "button", onclick }, text);
+
+/**
+ * @param {string} tag
+ * @param {Record<string, string | number>} attrs
+ * @returns {SVGElement}
+ */
+export function svg(tag, attrs) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, String(value));
+  return el;
+}

@@ -20,9 +20,12 @@ use aws_sdk_dynamodb::types::{
     AttributeValue, CancellationReason, Delete, KeysAndAttributes, Put, TransactWriteItem,
 };
 use tetsu_core::{CustomExercise, ExerciseId, Routine, Stats, Workout};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::store::{Change, Export, Loaded, Shared, Store, StoreError, StoredWorkout};
+use crate::store::{
+    Change, Export, Loaded, Shared, Store, StoreError, StoredWorkout, lowest_id_since,
+};
 
 type Item = HashMap<String, AttributeValue>;
 
@@ -723,6 +726,33 @@ impl Store for DynamoStore {
         export_from_items(&self.query(user, None, None, None, &kinds).await?)
     }
 
+    /// One query, following every page: DynamoDB stops at 1 MB, and missing the rest would draw a
+    /// chart that is quietly wrong. It is eventually consistent, for half the read capacity: a
+    /// save that was only just accepted may be missing for a moment (PLAN § Storage).
+    async fn workouts_since(
+        &self,
+        user: &str,
+        since: OffsetDateTime,
+    ) -> Result<Vec<Workout>, StoreError> {
+        let items: Vec<Item> = self
+            .client
+            .query()
+            .table_name(&self.table)
+            .key_condition_expression("pk = :pk AND sk BETWEEN :from AND :to")
+            .expression_attribute_values(":pk", s(user_pk(user)))
+            .expression_attribute_values(":from", s(workout_sk(lowest_id_since(since))))
+            .expression_attribute_values(":to", s(workout_sk(Uuid::max())))
+            .projection_expression("#workout")
+            .expression_attribute_names("#workout", "workout")
+            .into_paginator()
+            .items()
+            .send()
+            .collect::<Result<_, _>>()
+            .await
+            .map_err(backend)?;
+        items.iter().map(item_to_bare_workout).collect()
+    }
+
     async fn commit(
         &self,
         user: &str,
@@ -1211,6 +1241,49 @@ mod tests {
         );
     }
 
+    // ---------- whole requests ----------
+
+    /// A store that talks to a stand-in for DynamoDB on this machine, which gives `replies` in
+    /// turn, and the requests it has been sent.
+    async fn answering(
+        replies: Vec<(u16, serde_json::Value)>,
+    ) -> (
+        DynamoStore,
+        std::sync::Arc<std::sync::Mutex<Vec<serde_json::Value>>>,
+    ) {
+        use aws_sdk_dynamodb::config::{BehaviorVersion, Credentials, Region, retry::RetryConfig};
+        use std::sync::{Arc, Mutex};
+
+        let replies = Arc::new(Mutex::new(replies.into_iter()));
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let log = asked.clone();
+        let app = axum::Router::new().fallback(move |body: String| {
+            log.lock()
+                .expect("not poisoned")
+                .push(serde_json::from_str(&body).expect("a JSON request"));
+            let (status, reply) = replies
+                .lock()
+                .expect("not poisoned")
+                .next()
+                .unwrap_or((400, json!({"message": "one request too many"})));
+            let status = axum::http::StatusCode::from_u16(status).expect("a status");
+            async move { (status, reply.to_string()) }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("binds");
+        let address = listener.local_addr().expect("has an address");
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let config = aws_sdk_dynamodb::Config::builder()
+            .behavior_version(BehaviorVersion::latest())
+            .region(Region::new("us-east-1"))
+            .credentials_provider(Credentials::new("test", "test", None, None, "test"))
+            .endpoint_url(format!("http://{address}"))
+            .retry_config(RetryConfig::disabled())
+            .build();
+        (DynamoStore::new(Client::from_conf(config), "tetsu"), asked)
+    }
+
     // ---------- export ----------
 
     fn routine() -> Routine {
@@ -1295,39 +1368,8 @@ mod tests {
     async fn export_against(
         replies: Vec<(u16, serde_json::Value)>,
     ) -> (Result<Export, StoreError>, Vec<serde_json::Value>) {
-        use aws_sdk_dynamodb::config::{BehaviorVersion, Credentials, Region, retry::RetryConfig};
-        use std::sync::{Arc, Mutex};
-
-        let replies = Arc::new(Mutex::new(replies.into_iter()));
-        let asked = Arc::new(Mutex::new(Vec::new()));
-        let seen = asked.clone();
-        let app = axum::Router::new().fallback(move |body: String| {
-            let (status, reply) = replies
-                .lock()
-                .expect("not poisoned")
-                .next()
-                .unwrap_or((400, json!({"message": "one request too many"})));
-            let asked = serde_json::from_str(&body).expect("a JSON request");
-            seen.lock().expect("not poisoned").push(asked);
-            let status = axum::http::StatusCode::from_u16(status).expect("a status");
-            async move { (status, reply.to_string()) }
-        });
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("binds");
-        let address = listener.local_addr().expect("has an address");
-        let server = tokio::spawn(async move { axum::serve(listener, app).await });
-
-        let config = aws_sdk_dynamodb::Config::builder()
-            .behavior_version(BehaviorVersion::latest())
-            .region(Region::new("us-east-1"))
-            .credentials_provider(Credentials::new("test", "test", None, None, "test"))
-            .endpoint_url(format!("http://{address}"))
-            .retry_config(RetryConfig::disabled())
-            .build();
-        let store = DynamoStore::new(Client::from_conf(config), "tetsu");
+        let (store, asked) = answering(replies).await;
         let result = store.export(USER).await;
-        server.abort();
         let asked = asked.lock().expect("not poisoned").clone();
         (result, asked)
     }
@@ -1391,5 +1433,69 @@ mod tests {
         .await;
         assert!(matches!(export, Err(StoreError::Backend(_))), "{export:?}");
         assert_eq!(asked.len(), 2);
+    }
+
+    // ---------- progress ----------
+
+    fn midnight() -> OffsetDateTime {
+        // The day before starts at 0x01941a032000 ms.
+        OffsetDateTime::from_unix_timestamp(1_735_689_600).expect("2025-01-01T00:00:00Z")
+    }
+
+    #[tokio::test]
+    async fn progress_reads_every_page_of_one_bounded_query() {
+        let ids = [ID, "0193d2c4-0000-7000-8000-000000000002"];
+        let workouts = ids.map(|id| workout(id, "", &json!([{"weight_lb": 100, "reps": 10}])));
+        let page = |w: &Workout| json!([{"workout": {"S": json(w).expect("serialises")}}]);
+        let key = json!({"pk": {"S": "USER#7b2c-user"}, "sk": {"S": format!("WORKOUT#{ID}")}});
+        let (store, asked) = answering(vec![
+            (
+                200,
+                json!({"Items": page(&workouts[0]), "LastEvaluatedKey": key}),
+            ),
+            (200, json!({"Items": page(&workouts[1])})),
+        ])
+        .await;
+        let found = store.workouts_since(USER, midnight()).await;
+        assert_eq!(found.expect("reads"), workouts);
+
+        let asked = asked.lock().expect("not poisoned").clone();
+        assert_eq!(asked.len(), 2);
+        assert_eq!(asked[1]["ExclusiveStartKey"], key);
+        for request in &asked {
+            assert_eq!(
+                request["KeyConditionExpression"],
+                "pk = :pk AND sk BETWEEN :from AND :to"
+            );
+            assert_eq!(
+                request["ExpressionAttributeValues"],
+                json!({
+                    ":pk": {"S": "USER#7b2c-user"},
+                    ":from": {"S": "WORKOUT#01941a03-2000-0000-0000-000000000000"},
+                    ":to": {"S": "WORKOUT#ffffffff-ffff-ffff-ffff-ffffffffffff"},
+                })
+            );
+            assert_ne!(request["ConsistentRead"], true, "half the read capacity");
+            assert_eq!(request["ProjectionExpression"], "#workout");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_page_that_fails_or_cannot_be_read_is_an_error_not_a_shorter_chart() {
+        let good = json(&workout(ID, "", &json!([{"weight_lb": 100, "reps": 10}])));
+        let good = json!({"workout": {"S": good.expect("serialises")}});
+        let key = json!({"pk": {"S": "USER#7b2c-user"}, "sk": {"S": format!("WORKOUT#{ID}")}});
+        for replies in [
+            vec![(200, json!({"Items": [good], "LastEvaluatedKey": key}))], // and then a 400
+            vec![(
+                200,
+                json!({"Items": [good, {"workout": {"S": "{not json"}}]}),
+            )],
+            vec![(200, json!({"Items": [good, {}]}))],
+        ] {
+            let (store, _) = answering(replies).await;
+            let found = store.workouts_since(USER, midnight()).await;
+            assert!(matches!(found, Err(StoreError::Backend(_))), "{found:?}");
+        }
     }
 }

@@ -4,6 +4,7 @@
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use tetsu_core::{CustomExercise, ExerciseId, Routine, Stats, Summary, Workout};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 #[derive(Debug, thiserror::Error)]
@@ -50,6 +51,17 @@ impl StoredWorkout {
             .map(|e| &e.exercise_id)
             .filter(|id| id.is_custom())
     }
+}
+
+/// The lowest id a workout that started at `since` could have. A UUIDv7 starts with the time it
+/// was made in milliseconds, and the phone makes one at Start, so ids can stand in for start
+/// times in a key range. The extra day allows for a clock that was changed in between.
+#[must_use]
+pub fn lowest_id_since(since: OffsetDateTime) -> Uuid {
+    const DAY_MS: i128 = 24 * 60 * 60 * 1000;
+    let ms = since.unix_timestamp_nanos().div_euclid(1_000_000) - DAY_MS;
+    let ms = u64::try_from(ms).unwrap_or(0); // before 1970, where no id is
+    Uuid::from_u128(u128::from(ms) << 80)
 }
 
 /// What a save or delete needs to read first, in one round trip so the deployed store can
@@ -139,6 +151,14 @@ pub trait Store: Send + Sync {
     /// a file with a workout quietly missing would be found out only when it is needed.
     async fn export(&self, user: &str) -> Result<Export, StoreError>;
 
+    /// Every workout whose id is at least `lowest_id_since(since)`, for the charts. That is a
+    /// little more than was asked for, and in no promised order.
+    async fn workouts_since(
+        &self,
+        user: &str,
+        since: OffsetDateTime,
+    ) -> Result<Vec<Workout>, StoreError>;
+
     /// Applies `change` and stores `stats` as version `expected_version + 1`, but only if
     /// the stored version is still `expected_version`; otherwise [`StoreError::Conflict`]
     /// and nothing changes. Deleting a missing workout still stores the stats.
@@ -149,4 +169,53 @@ pub trait Store: Send + Sync {
         stats: &Stats,
         expected_version: u64,
     ) -> Result<(), StoreError>;
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use time::{Duration, format_description::well_known::Rfc3339};
+
+    fn t(text: &str) -> OffsetDateTime {
+        OffsetDateTime::parse(text, &Rfc3339).unwrap()
+    }
+
+    /// The lowest UUIDv7 the phone could make at `t`.
+    fn v7(t: OffsetDateTime) -> Uuid {
+        let ms = u128::try_from(t.unix_timestamp_nanos() / 1_000_000).unwrap();
+        Uuid::from_u128(ms << 80 | 7 << 76 | 2 << 62)
+    }
+
+    #[test]
+    fn a_workout_started_exactly_at_since_is_in_the_key_range() {
+        let since = t("2026-12-18T17:00:00Z");
+        assert!(v7(since) > lowest_id_since(since));
+    }
+
+    #[test]
+    fn the_key_range_starts_one_day_early_and_no_earlier() {
+        let since = t("2026-12-18T17:00:00.250Z");
+        let day_before = since - Duration::DAY;
+        assert!(v7(day_before) >= lowest_id_since(since));
+        assert!(v7(day_before - Duration::MILLISECOND) < lowest_id_since(since));
+    }
+
+    #[test]
+    fn the_same_moment_in_another_time_zone_gives_the_same_key() {
+        let utc = lowest_id_since(t("2026-12-18T17:00:00Z"));
+        assert_eq!(lowest_id_since(t("2026-12-19T02:00:00+09:00")), utc);
+    }
+
+    #[test]
+    fn any_time_that_can_be_written_down_has_a_key() {
+        for early in [
+            "0000-01-01T00:00:00Z",
+            "1969-12-31T23:59:59Z",
+            "1970-01-01T12:00:00Z",
+        ] {
+            assert_eq!(lowest_id_since(t(early)), Uuid::nil());
+        }
+        assert!(lowest_id_since(t("9999-12-31T23:59:59Z")) < Uuid::max());
+    }
 }

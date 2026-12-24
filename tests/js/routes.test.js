@@ -21,6 +21,7 @@ test("every screen in PLAN has a route", () => {
   assert.deepEqual(parseRoute("/history"), { screen: "history", id: "" });
   assert.deepEqual(parseRoute("/history/abc"), { screen: "history-detail", id: "abc" });
   assert.deepEqual(parseRoute("/settings"), { screen: "settings", id: "" });
+  assert.deepEqual(parseRoute("/progress"), { screen: "progress", id: "" });
   assert.deepEqual(parseRoute("/share/abc"), { screen: "share", id: "abc" });
   assert.deepEqual(parseRoute("/routine/abc"), { screen: "routine", id: "abc" });
 });

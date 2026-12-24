@@ -5,25 +5,13 @@
 import { describeLoad } from "../core/muscles.js";
 import { REGION_IDS } from "../core/regions.js";
 import { BODY } from "./body-data.js";
-
-const SVG_NS = "http://www.w3.org/2000/svg";
+import { svg } from "./dom.js";
 
 /** @typedef {import("../core/regions.js").Region} Region */
 /** @typedef {ReadonlyMap<Region, "primary" | "secondary">} Load */
 
 /** Polygons by region, so an update never searches the DOM. @type {WeakMap<Element, Map<Region, SVGPolygonElement[]>>} */
 const polygonsByMap = new WeakMap();
-
-/**
- * @param {string} tag
- * @param {Record<string, string>} attrs
- * @returns {SVGElement}
- */
-function svg(tag, attrs) {
-  const el = document.createElementNS(SVG_NS, tag);
-  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
-  return el;
-}
 
 /**
  * Fills `container` with the front and back views side by side. Call once per screen.
