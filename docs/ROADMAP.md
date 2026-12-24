@@ -44,22 +44,6 @@ Every task here also does these, so they aren't repeated below:
 - Keep `web/css/app.css` under 15 KB. It was 11.4 KB when these were planned, and all eight tasks share what is left. Reuse existing classes first. If a task can't fit, ask an open question; don't raise the cap.
 - Check every new screen and control at 320, 380 and 1280 px.
 
-### M20: Exercise instructions
-
-- [ ] **A "How to" button in the picker and on the workout card shows an exercise's steps.**
-  *Needs:* nothing open. Contracts: PLAN § Exercise instructions.
-
-  - `web/js/io/catalog.js`: `loadInstructions()`, returning `{ ok: true, value } | { ok: false, message }`. It fetches `data/instructions.json` once per visit and remembers a success, never a failure. Nothing loads it before the first tap, because it is about 500 KB.
-  - New `web/js/ui/how-to.js`: the button and the panel it opens in place, with loading, failed (**Try again**) and loaded states. Both screens use it.
-  - `web/js/ui/picker.js`: beside the result, in the place custom exercises have **Edit**. Tapping it never adds the exercise. Results stay one tap to pick.
-  - `web/js/ui/workout.js`: on the line with the equipment, not among the move and remove buttons, which already fill the row at 380 px. An open panel stays open when cards are rebuilt (add set, reorder).
-  - Custom and deleted exercises get no button. Neither does an id with no steps.
-
-  *Acceptance:*
-  - Node: `loadInstructions` fetches once for two calls, tries again after a failure, and treats a malformed file as a failure.
-  - Playwright: steps show in both places. Opening them in the picker leaves the workout unchanged. The file isn't requested until the first tap. A failed load followed by **Try again** works. It works offline with the installed release. ✓ and typing still work with a panel open.
-  - The picker's search test still passes under 16 ms, and drawing a page of 60 results isn't visibly slower.
-
 ### M26: Light theme
 
 - [ ] **The app follows the phone's light or dark setting.**
@@ -107,6 +91,7 @@ Every task here also does these, so they aren't repeated below:
 - **M21: Show weights in kilograms.** Settings has Pounds or Kilograms, for everything the app shows and takes. Storage, the API and link previews stay in pounds. Also: the numbers in the weight and reps boxes are no longer cut off on small and wide screens (D47).
 - **M23: Progress.** `#/progress` shows volume per week for the last 12 weeks and sets per muscle for any week of the last 52, from one small point per workout (`GET /api/progress`) (D48).
 - **M25: Export your data.** Settings makes a CSV and a JSON file of everything a person has, with what this phone hasn't saved yet in them: `GET /api/export`, `core/export.js`, and `ui/export-panel.js`, which shares on a phone and downloads on a computer (D50).
+- **M20: Exercise instructions.** A **How to** button in the picker and on the workout card opens an exercise's steps in place, from `data/instructions.json`, fetched on the first tap and there offline in the installed app (D45).
 - **M24: Progress for one exercise.** `#/progress/<exercise id>` draws an exercise's year as a line, with the same numbers as a list and its all-time records. Reached from a list on Progress and from the names on a past workout (D49).
 
 ---

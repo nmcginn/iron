@@ -71,7 +71,7 @@ export function mountHome(root, ctx) {
         const edit = h(
           "a",
           {
-            class: "btn btn-quiet result-edit",
+            class: "btn btn-quiet result-side",
             href: `#${routinePath(r.id)}`,
             "aria-label": `Edit ${r.name}`,
           },

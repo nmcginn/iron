@@ -261,6 +261,7 @@ test("well-known committed exercises have the regions a lifter expects", () => {
   assert.deepEqual(byName.get("Cable Lateral Raise")?.primary, ["front_delts", "rear_delts"]);
 });
 
+// The screens can't know this before loading the file, so they offer How to on every one (D45).
 test("every committed exercise has instructions", () => {
   const instructions = JSON.parse(readFileSync("web/data/instructions.json", "utf8"));
   for (const e of exercises) {

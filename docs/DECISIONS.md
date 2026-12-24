@@ -344,6 +344,13 @@ The details below are *planning defaults*: chosen while writing the tasks, witho
 - **The buzz only happens on the workout screen, within 2 seconds of zero.** The timer isn't running on the other screens, and a buzz when a locked phone wakes a minute late would mean nothing.
 - **Accepted: the bar can cover the next ✓** when that sits at the bottom edge of the screen. A bar that scrolled the page to avoid it would move the cards under a thumb.
 
+### 45. Exercise instructions (M20)
+
+- **Every exercise in the catalog gets a button, and a test makes that true.** Which ids have steps is only in the 500 KB file, which nothing may load before the first tap. All 1,046 have them, and `catalog.test.js` fails if a regenerated catalog has one that doesn't. The alternative was a flag on each exercise in `exercises.json`, a change to its contract to say the same thing 1,046 times. If the two files ever disagree on a phone, the panel says there are no steps.
+- **A screen keeps its open panels and puts the same ones back when it redraws.** Remembering only which were open would load and draw them again, and a load under way would finish in a panel nobody can see.
+- **Loading gives up after 20 seconds.** On one bar of signal a request can hang for good, and Try again is better than waiting.
+- **The arrow on the button is on the card only.** There the button sits beside plain text of the same colour. In the picker it stands where Edit does, and drawing the arrow 60 times made a page of results about a third slower to draw.
+
 ### 46. Named routines (M22)
 
 - **One set of rules keeps both lists in step with the server.** Custom exercises and routines use `core/synced-list.js` and `io/synced-list.js`, and `tests/js/synced-list.test.js` runs every rule for both, so they can't drift apart. Each kind keeps its own storage key and field names.
