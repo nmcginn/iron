@@ -19,12 +19,13 @@ export function mountSettings(root, ctx) {
    * One preference: a heading, what it does, and a chip for each choice. A tap saves.
    * @template {keyof Prefs} K
    * @param {K} key
-   * @param {{title: string, about: string, choices: {value: Prefs[K], label: string}[]}} shown
+   * @param {{title: string, about: string, choices: {value: Prefs[K], label: string}[], onSaved?: () => void}} shown
    */
-  function preference(key, { title, about, choices }) {
+  function preference(key, { title, about, choices, onSaved }) {
     const chips = choices.map(({ value, label }) => {
       const onclick = () => {
         const saved = ctx.store.savePrefs({ ...ctx.store.loadPrefs(), [key]: value });
+        if (saved.ok) onSaved?.();
         error.textContent = saved.ok
           ? ""
           : "Couldn't save that. This phone's storage is full or blocked. Free some space, then tap it again.";
@@ -63,6 +64,15 @@ export function mountSettings(root, ctx) {
       title: "Rest timer",
       about: "Counts down after each set you tick.",
       choices: REST_CHOICES_S.map((s) => ({ value: s, label: s ? formatClock(s) : "Off" })),
+    }),
+    preference("unit", {
+      title: "Weights",
+      about: "How weights are shown and typed. Changing this doesn't change what you've logged.",
+      choices: [
+        { value: "lb", label: "Pounds" },
+        { value: "kg", label: "Kilograms" },
+      ],
+      onSaved: ctx.store.clearSummaryViews,
     }),
     h("p", { class: "dim" }, "These choices stay on this phone."),
     createExportPanel(ctx),

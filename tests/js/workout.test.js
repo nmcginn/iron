@@ -7,6 +7,7 @@ import {
   isActiveWorkout,
   moveExercise,
   newWorkout,
+  nudgeWeight,
   removeExercise,
   removeSet,
   repeatFrom,
@@ -19,6 +20,7 @@ import {
   finishEdit,
   isEditDraft,
 } from "../../web/js/core/workout.js";
+import { lbToUnit, unitToLb } from "../../web/js/core/format.js";
 
 const T0 = Date.UTC(2026, 11, 18, 17, 0, 0);
 const STATS = {
@@ -389,11 +391,79 @@ test("repeat keeps the exercise order and pre-fills from the latest stats, not t
   assert.deepEqual(w.exercises[0]?.sets, [{ weight_lb: 0, reps: 10, done: false }]);
 });
 
-test("cable steps by 1 lb and everything else by 5", () => {
-  assert.equal(weightStep("cable"), 1);
-  for (const eq of ["dumbbell", "barbell", "bodyweight", "band", "kettlebell"]) {
-    assert.equal(weightStep(eq), 5);
+test("cable steps by 1 lb or 0.5 kg, and everything else by 5 lb or 2.5 kg", () => {
+  assert.equal(weightStep("cable", "lb"), 1);
+  assert.equal(weightStep("cable", "kg"), 0.5);
+  for (const eq of ["dumbbell", "barbell", "bodyweight", "band", "kettlebell", ""]) {
+    assert.equal(weightStep(eq, "lb"), 5);
+    assert.equal(weightStep(eq, "kg"), 2.5);
   }
+});
+
+test("a step in pounds adds the step to whatever the weight is", () => {
+  assert.equal(nudgeWeight(20, 1, "cable", "lb"), 21);
+  assert.equal(nudgeWeight(102.3, 1, "barbell", "lb"), 107.3);
+  assert.equal(nudgeWeight(102.3, -1, "cable", "lb"), 101.3);
+});
+
+test("a step in kilograms moves the number shown by exactly the step", () => {
+  const shown = (/** @type {number} */ lb) => lbToUnit(lb, "kg");
+  assert.equal(nudgeWeight(220.5, 1, "barbell", "kg"), 226); // 100 to 102.5 kg
+  // 225 lb is 102.1 kg, on no step: it moves to 104.6, not to a round number.
+  assert.equal(shown(nudgeWeight(225, 1, "barbell", "kg")), 104.6);
+  assert.equal(shown(nudgeWeight(225, -1, "barbell", "kg")), 99.6);
+  assert.equal(shown(nudgeWeight(225, 1, "cable", "kg")), 102.6);
+  // 40 taps from 0 are 100 kg: rounding to pounds each time doesn't add up.
+  let lb = 0;
+  for (let i = 0; i < 40; i++) lb = nudgeWeight(lb, 1, "barbell", "kg");
+  assert.equal(lb, 220.5);
+  // From any weight there is, except where it hits a limit.
+  for (let tenths = 56; tenths <= 9944; tenths++) {
+    const from = tenths / 10;
+    for (const delta of [1, -1]) {
+      const moved = shown(nudgeWeight(from, delta, "barbell", "kg")) - shown(from);
+      assert.ok(Math.abs(moved - delta * 2.5) < 1e-9, `${from} lb moved ${moved} kg`);
+    }
+  }
+});
+
+test("the stepper stops at 0 and at 1,000 lb in both units", () => {
+  for (const unit of /** @type {const} */ (["lb", "kg"])) {
+    assert.equal(nudgeWeight(0, -1, "cable", unit), 0);
+    assert.equal(nudgeWeight(0.1, -1, "cable", unit), 0);
+    assert.equal(nudgeWeight(1000, 1, "barbell", unit), 1000);
+    assert.equal(nudgeWeight(999.9, 1, "cable", unit), 1000);
+  }
+});
+
+test("a weight typed in kilograms is held to 1,000 lb", () => {
+  const w = workoutWith(["0007", [[25, 10, false]]]);
+  const typed = (/** @type {number} */ kg) =>
+    setWeight(w, 0, 0, unitToLb(kg, "kg")).exercises[0]?.sets[0]?.weight_lb;
+  assert.equal(typed(453.5), 999.8);
+  assert.equal(typed(453.6), 1000); // 1,000.02 lb
+  assert.equal(typed(1000), 1000);
+  assert.equal(typed(-5), 0);
+  assert.equal(typed(Number.NaN), 25);
+});
+
+test("rows that read the same in kilograms but differ in pounds don't follow each other", () => {
+  // 225 and 225.1 lb are both 102.1 kg.
+  assert.equal(lbToUnit(225, "kg"), lbToUnit(225.1, "kg"));
+  const w = workoutWith([
+    "0007",
+    [
+      [225, 5, false],
+      [225.1, 5, false],
+      [225, 5, false],
+      [225, 5, true],
+    ],
+  ]);
+  const next = setWeight(w, 0, 0, nudgeWeight(225, 1, "barbell", "kg"));
+  assert.deepEqual(
+    next.exercises[0]?.sets.map((s) => s.weight_lb),
+    [230.6, 225.1, 230.6, 225],
+  );
 });
 
 test("isActiveWorkout accepts what the actions produce and rejects broken shapes", () => {

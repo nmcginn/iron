@@ -25,6 +25,7 @@ import { formatDuration, formatVolume, formatWeight } from "./format.js";
  *   exerciseIds: string[],
  *   fun: string | null,
  * }} SummaryView  every field is plain JSON, so it can be cached as it is
+ * @typedef {import("./format.js").Unit} Unit
  * @typedef {"owner" | "visitor"} Voice who is reading: the person who did the workout, or
  *   someone they shared it with
  */
@@ -39,20 +40,27 @@ export function repsText(reps) {
   return count(reps, "rep", "reps");
 }
 
-/** @param {{weight_lb: number, reps: number}} set @returns {string} "30 lb × 10", "12 reps" */
-export function setText(set) {
-  return set.weight_lb > 0 ? `${formatWeight(set.weight_lb)} × ${set.reps}` : repsText(set.reps);
+/**
+ * @param {{weight_lb: number, reps: number}} set
+ * @param {Unit} unit
+ * @returns {string} "30 lb × 10", "12 reps"
+ */
+export function setText(set, unit) {
+  if (!(set.weight_lb > 0)) return repsText(set.reps);
+  return `${formatWeight(set.weight_lb, unit)} × ${set.reps}`;
 }
 
-/** @param {RecordHit} hit @returns {string} */
-export function recordDetail(hit) {
+/** @param {RecordHit} hit @param {Unit} unit @returns {string} */
+export function recordDetail(hit, unit) {
+  const weight = (/** @type {number} */ lb) => formatWeight(lb, unit);
+  const volume = (/** @type {number} */ lb) => formatVolume(lb, unit);
   switch (hit.kind) {
     case "heaviest":
-      return `Heaviest ${formatWeight(hit.value)} (prev ${formatWeight(hit.previous)})`;
+      return `Heaviest ${weight(hit.value)} (prev ${weight(hit.previous)})`;
     case "e1rm":
-      return `Est. 1RM ${formatWeight(hit.value)} (prev ${formatWeight(hit.previous)})`;
+      return `Est. 1RM ${weight(hit.value)} (prev ${weight(hit.previous)})`;
     case "volume":
-      return `Volume ${formatVolume(hit.value)} (prev ${formatVolume(hit.previous)})`;
+      return `Volume ${volume(hit.value)} (prev ${volume(hit.previous)})`;
     case "reps":
       return `Most reps ${hit.value} (prev ${hit.previous})`;
     default:
@@ -63,17 +71,17 @@ export function recordDetail(hit) {
 /**
  * @param {Summary} summary
  * @param {number | null} previousBest
- * @param {Voice} voice
+ * @param {{unit: Unit, voice: Voice}} options
  * @returns {string}
  */
-function comparisonText(summary, previousBest, voice) {
+function comparisonText(summary, previousBest, { unit, voice }) {
   const visitor = voice === "visitor";
   if (previousBest === null) {
     const nothing = "Nothing to compare against yet.";
     return visitor ? nothing : `${nothing} This is your first benchmark.`;
   }
-  if (summary.is_volume_record) return `Previous best ${formatVolume(previousBest)}`;
-  const best = `${visitor ? "their" : "your"} best (${formatVolume(previousBest)})`;
+  if (summary.is_volume_record) return `Previous best ${formatVolume(previousBest, unit)}`;
+  const best = `${visitor ? "their" : "your"} best (${formatVolume(previousBest, unit)})`;
   if (summary.volume_lb === previousBest) return `Matched ${best}`;
   // Floor, not round: 99.6% must never read as "100% of your best" when it isn't a tie.
   const percent = Math.floor((summary.volume_lb / previousBest) * 100);
@@ -83,10 +91,10 @@ function comparisonText(summary, previousBest, voice) {
 /**
  * @param {Summary} summary
  * @param {Map<string, {name: string}>} catalogById
- * @param {{voice?: Voice}} [options]
+ * @param {{unit: Unit, voice?: Voice}} options
  * @returns {SummaryView}
  */
-export function summaryViewModel(summary, catalogById, { voice = "owner" } = {}) {
+export function summaryViewModel(summary, catalogById, { unit, voice = "owner" }) {
   /** @param {string} id */
   const nameOf = (id) => exerciseName(id, catalogById);
   const previousBest = summary.previous_best_volume_lb;
@@ -97,7 +105,7 @@ export function summaryViewModel(summary, catalogById, { voice = "owner" } = {})
     headline,
     isRecord: summary.is_volume_record,
     volumeLb: summary.volume_lb,
-    comparison: comparisonText(summary, previousBest, voice),
+    comparison: comparisonText(summary, previousBest, { unit, voice }),
     totals: {
       duration: formatDuration(summary.duration_s),
       sets: count(summary.set_count, "set", "sets"),
@@ -105,13 +113,13 @@ export function summaryViewModel(summary, catalogById, { voice = "owner" } = {})
     },
     records: summary.records.map((hit) => ({
       label: nameOf(hit.exercise_id),
-      detail: recordDetail(hit),
+      detail: recordDetail(hit, unit),
     })),
     firsts: summary.firsts.map(nameOf),
     perExercise: summary.per_exercise.map((entry) => ({
       name: nameOf(entry.exercise_id),
-      volume: formatVolume(entry.volume_lb),
-      topSet: setText(entry.top_set),
+      volume: formatVolume(entry.volume_lb, unit),
+      topSet: setText(entry.top_set, unit),
     })),
     exerciseIds: summary.per_exercise.map((entry) => entry.exercise_id),
     fun: funEquivalent(summary.volume_lb)?.text ?? null,

@@ -18,7 +18,7 @@ export function startFrom(ctx, source, { confirm, showError, hasLeft }) {
   async function start(mayReplace) {
     if (ctx.store.loadActive() && !mayReplace) return ask();
     if (!ctx.store.loadStats()) {
-      // A phone that has never loaded stats would pre-fill every row with 0 lb.
+      // A phone that has never loaded stats would pre-fill every row with 0.
       await ctx.sync.refreshStats();
       if (hasLeft()) return;
       // Another tab may have started one while this waited.
