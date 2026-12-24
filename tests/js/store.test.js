@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addExercise, newWorkout, toggleDone } from "../../web/js/core/workout.js";
+import { addExercise, editFrom, newWorkout, toggleDone } from "../../web/js/core/workout.js";
 import { createStore, KEYS } from "../../web/js/io/store.js";
 
 /** An in-memory Storage that can be told to fail, like a full or blocked browser storage. */
@@ -310,4 +310,39 @@ test("a blocked or full sessionStorage never breaks the summary", () => {
   const none = createStore(fakeStorage(), quietLog());
   none.saveSummaryView("a", view);
   assert.equal(none.loadSummaryView("a"), null);
+});
+
+test("an edit draft survives a reload and never touches the workout in progress", () => {
+  const storage = fakeStorage();
+  const store = createStore(storage, quietLog());
+  store.saveActive(active);
+  const draft = { ...editFrom(finished("old")), changed: true };
+  store.saveEditing(draft);
+  const reloaded = createStore(storage, quietLog());
+  assert.deepEqual(reloaded.loadEditing(), draft);
+  assert.deepEqual(reloaded.loadActive(), active);
+  reloaded.clearEditing();
+  assert.equal(reloaded.loadEditing(), null);
+  assert.deepEqual(reloaded.loadActive(), active);
+});
+
+test("a corrupt edit draft reads as none and a copy is kept", () => {
+  const storage = fakeStorage({ [KEYS.editing]: '{"id":"old","exer' });
+  const store = createStore(storage, quietLog());
+  assert.equal(store.loadEditing(), null);
+  assert.equal(storage.data.get(KEYS.editingCorrupt), '{"id":"old","exer');
+});
+
+test("saving an edit queues it before the draft goes, and a full storage keeps the draft", () => {
+  const storage = fakeStorage();
+  const store = createStore(storage, quietLog());
+  const draft = { ...editFrom(finished("old")), changed: true };
+  store.saveEditing(draft);
+  storage.failWrites = true;
+  assert.equal(store.editToPending(finished("old")).ok, false);
+  assert.deepEqual(store.loadEditing(), draft);
+  storage.failWrites = false;
+  assert.equal(store.editToPending(finished("old")).ok, true);
+  assert.equal(store.loadEditing(), null);
+  assert.equal(store.loadPending()[0]?.id, "old");
 });

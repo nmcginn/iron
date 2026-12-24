@@ -28,22 +28,22 @@ import { formatDuration, formatVolume, formatWeight } from "./format.js";
 export const UNKNOWN_EXERCISE = "Unknown exercise";
 
 /** @param {number} n @param {string} one @param {string} many @returns {string} "1 set", "14 sets" */
-function count(n, one, many) {
+export function count(n, one, many) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
 /** @param {number} reps @returns {string} */
-function repsText(reps) {
+export function repsText(reps) {
   return count(reps, "rep", "reps");
 }
 
 /** @param {{weight_lb: number, reps: number}} set @returns {string} "30 lb × 10", "12 reps" */
-function setText(set) {
+export function setText(set) {
   return set.weight_lb > 0 ? `${formatWeight(set.weight_lb)} × ${set.reps}` : repsText(set.reps);
 }
 
 /** @param {RecordHit} hit @returns {string} */
-function recordDetail(hit) {
+export function recordDetail(hit) {
   switch (hit.kind) {
     case "heaviest":
       return `Heaviest ${formatWeight(hit.value)} (prev ${formatWeight(hit.previous)})`;

@@ -284,6 +284,32 @@ test("signed out with a workout in progress, the app never bounces you away from
   await expect(page.getByRole("button", { name: "Finish" })).toBeVisible();
 });
 
+test("signed out part-way through an edit, the edit stays; saving it queues it and asks for sign-in", async ({
+  page,
+  baseURL,
+  user,
+}) => {
+  await stubCognito(page, { baseURL: baseURL ?? "", user });
+  const id = "0193d2c4-7a10-7000-8000-000000000001";
+  await seed(page, {
+    "tetsu.editing.v1": {
+      id,
+      started_at: "2026-12-19T17:00:00Z",
+      ended_at: "2026-12-19T18:00:00Z",
+      notes: "",
+      exercises: [{ exercise_id: "0007", sets: [{ weight_lb: 25, reps: 10, done: true }] }],
+      changed: true,
+    },
+  });
+  await page.goto(`/#/history/${id}/edit`);
+  await expect(page.getByRole("heading", { name: "Edit workout" })).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(/#\/login$/);
+  await expect(page.getByText("1 workout is waiting to save.")).toBeVisible();
+  const queue = await page.evaluate(() => localStorage.getItem("tetsu.pending.v1"));
+  expect(JSON.parse(queue ?? "[]")[0].id).toBe(id);
+});
+
 test("signing out keeps the workout in progress and the save queue, and returns to sign-in", async ({
   page,
   baseURL,

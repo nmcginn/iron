@@ -47,3 +47,37 @@ export function formatClock(durationS) {
   const ss = String(total % 60).padStart(2, "0");
   return hours > 0 ? `${hours}:${mm}:${ss}` : `${Math.floor(total / 60)}:${ss}`;
 }
+
+/**
+ * How dates are shown. The app passes nothing and gets the phone's own language and time zone;
+ * tests pass both, so they don't depend on the machine.
+ * @typedef {{locale?: string, timeZone?: string}} DateOptions
+ */
+
+/**
+ * @param {string} iso RFC 3339
+ * @param {DateOptions} [options]
+ * @returns {string} "Fri, Dec 18, 2026" in en-US
+ */
+export function formatDay(iso, { locale, timeZone } = {}) {
+  return new Intl.DateTimeFormat(locale, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone,
+  }).format(new Date(iso));
+}
+
+/**
+ * @param {string} iso RFC 3339
+ * @param {DateOptions} [options]
+ * @returns {string} "5:00 PM" in en-US, "17:00" in en-GB
+ */
+export function formatTime(iso, { locale, timeZone } = {}) {
+  return new Intl.DateTimeFormat(locale, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone,
+  }).format(new Date(iso));
+}

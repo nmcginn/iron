@@ -1,5 +1,6 @@
 // Boot and the hash router (PLAN § Screens). What the screens share lives in `ctx`.
 
+import { parseRoute } from "./core/routes.js";
 import { mustSignIn } from "./core/tokens.js";
 import { api } from "./io/api.js";
 import { auth } from "./io/auth.js";
@@ -7,9 +8,12 @@ import { loadCatalog } from "./io/catalog.js";
 import { createStore, store } from "./io/store.js";
 import { createSync } from "./io/sync.js";
 import { btn, h } from "./ui/dom.js";
+import { mountHistory } from "./ui/history.js";
+import { mountHistoryDetail } from "./ui/history-detail.js";
 import { mountHome } from "./ui/home.js";
 import { mountLogin } from "./ui/login.js";
 import { mountPicker } from "./ui/picker.js";
+import { activeSlot, editingSlot } from "./ui/slot.js";
 import { mountSummary } from "./ui/summary.js";
 import { mountWorkout } from "./ui/workout.js";
 
@@ -26,6 +30,7 @@ import { mountWorkout } from "./ui/workout.js";
  *   randomBytes16: () => Uint8Array,
  *   navigate: (path: string) => void,
  *   scrollTo: string | null,
+ *   historyPlace: {count: number, scrollY: number} | null,
  * }} Ctx
  */
 
@@ -62,16 +67,46 @@ async function boot() {
       location.hash = `#${path}`;
     },
     scrollTo: null,
+    historyPlace: null,
   };
 
   /** @param {string} path */
-  const needsLogin = (path) =>
-    mustSignIn({
+  const needsLogin = (path) => {
+    const { screen, id } = parseRoute(path);
+    // Someone part-way through an edit is no more to be bounced than someone mid-workout.
+    const editing =
+      (screen === "edit" || screen === "edit-picker") && ctx.store.loadEditing()?.id === id;
+    return mustSignIn({
       mode: auth.mode,
       signedIn: auth.isSignedIn(),
-      hasActiveWorkout: ctx.store.loadActive() !== null,
+      hasActiveWorkout: ctx.store.loadActive() !== null || editing,
       path,
     });
+  };
+
+  /** @param {import("./core/routes.js").Route} route @returns {() => void} unmount */
+  function mount({ screen, id }) {
+    switch (screen) {
+      case "login":
+        return mountLogin(root, ctx);
+      case "workout":
+        return mountWorkout(root, ctx, activeSlot(ctx));
+      case "picker":
+        return mountPicker(root, ctx, activeSlot(ctx));
+      case "summary":
+        return mountSummary(root, ctx, id);
+      case "history":
+        return mountHistory(root, ctx);
+      case "history-detail":
+        return mountHistoryDetail(root, ctx, id);
+      case "edit":
+        return mountWorkout(root, ctx, editingSlot(ctx, id));
+      case "edit-picker":
+        return mountPicker(root, ctx, editingSlot(ctx, id));
+      default:
+        return mountHome(root, ctx);
+    }
+  }
   const currentPath = () => location.hash.replace(/^#/, "") || "/";
 
   /** @type {() => void} */
@@ -85,13 +120,8 @@ async function boot() {
       location.replace("#/login"); // hashchange runs route() again
       return;
     }
-    const summary = /^\/summary\/([^/]+)$/.exec(path);
     try {
-      if (path === "/login") unmount = mountLogin(root, ctx);
-      else if (path === "/workout") unmount = mountWorkout(root, ctx);
-      else if (path === "/workout/add") unmount = mountPicker(root, ctx);
-      else if (summary?.[1]) unmount = mountSummary(root, ctx, decodeURIComponent(summary[1]));
-      else unmount = mountHome(root, ctx);
+      unmount = mount(parseRoute(path));
     } catch (err) {
       console.error(err);
       showFailure(

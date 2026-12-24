@@ -27,6 +27,8 @@ export function createSync({
 }) {
   /** @type {Set<() => void>} */
   const listeners = new Set();
+  /** @type {Set<(id: string) => void>} */
+  const savedListeners = new Set();
   /** @type {Map<string, any>} the server's Summary for workouts saved in this session */
   const summaries = new Map();
   /** @type {SyncStatus} */
@@ -69,13 +71,18 @@ export function createSync({
           savedAny = true;
           attempt = 0;
           // If this write fails the item stays queued (a repeat PUT is harmless); looping would never end.
-          if (!store.removePending(item.id).ok) break;
+          if (!store.removePending(item.id, item.workout).ok) break;
+          for (const fn of savedListeners) fn(item.id);
           continue;
         }
         const code = res.error.status;
         const outcome = saveOutcome(code);
         if (outcome === "failed") {
-          store.markPending(item.id, { failed: { status: code ?? 0, message: res.error.message } });
+          store.markPending(
+            item.id,
+            { failed: { status: code ?? 0, message: res.error.message } },
+            item.workout,
+          );
           continue;
         }
         if (outcome === "sign_in") {
@@ -105,6 +112,16 @@ export function createSync({
     status: () => status,
     /** @param {string} id @returns {any} the server's Summary if this session saved the workout */
     summaryFor: (id) => summaries.get(id) ?? null,
+    /**
+     * Hear the id of every workout the server accepts, so a screen showing server data can
+     * ask for it again.
+     * @param {(id: string) => void} fn
+     * @returns {() => void} unsubscribe
+     */
+    onSaved(fn) {
+      savedListeners.add(fn);
+      return () => savedListeners.delete(fn);
+    },
     /** @param {() => void} fn @returns {() => void} unsubscribe */
     subscribe(fn) {
       listeners.add(fn);
