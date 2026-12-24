@@ -1,5 +1,5 @@
-//! The `/api` handlers for stats, workouts, sharing, custom exercises and routines (PLAN § API,
-//! § Storage, § Sharing, § Custom exercises, § Routines).
+//! The `/api` handlers for stats, workouts, sharing, custom exercises, routines and export
+//! (PLAN § API, § Storage, § Sharing, § Custom exercises, § Routines, § Export).
 //!
 //! Saving has two paths. The common one, a workout newer than everything stored, folds
 //! into the current stats in one step. Anything else (an edit, a delete, a back-dated
@@ -64,6 +64,7 @@ pub fn routes() -> Router<AppState> {
             "/api/routines/{id}",
             put(put_routine).delete(delete_routine),
         )
+        .route("/api/export", get(get_export))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
@@ -409,6 +410,22 @@ async fn delete_routine(
     let id = parse_uuid(&raw_id, "routine")?;
     state.store.delete_routine(&user, id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Everything the person has. `no-store`, because it is all of it, and because a saved copy would
+/// be missing the workouts logged since.
+async fn get_export(State(state): State<AppState>, UserId(user): UserId) -> Response {
+    let mut response = match state.store.export(&user).await {
+        Ok(everything) => Json(everything).into_response(),
+        Err(cause) => {
+            tracing::error!(%cause, "store error on an export");
+            ApiError::ExportUnavailable.into_response()
+        }
+    };
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 fn parse_custom_id(raw: &str) -> Result<ExerciseId, ApiError> {

@@ -151,6 +151,9 @@ Tick each one on the real site:
   unlock it. On Android, keep the workout open until zero: the phone buzzes once.
 - [ ] On Home, tap **New routine**, make one and start it: the rows hold your last weights. On another
   phone signed in to the same account, it is on Home by name.
+- [ ] On an iPhone, open Tetsu **from the home screen**, tap **Settings**, **Export data**, then **CSV**:
+  the share sheet opens and **Save to Files** saves a file you can open. Do the same for **JSON**. Then
+  close the sheet without choosing: no error appears. On Android, check that both files can be saved too.
 
 If the last two assumptions turn out to be wrong, note it in a PR comment; the next night's session
 will fix the app.

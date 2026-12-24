@@ -45,6 +45,11 @@ pub enum ApiError {
     /// The public 500. [`Self::Internal`] is written for the person who logged the workout.
     #[error("Couldn't load this workout right now. Try again in a minute.")]
     SharedUnavailable,
+    /// 500 for an export. [`Self::Internal`] promises a retry, and nothing retries an export.
+    #[error(
+        "Couldn't read everything you've logged, so there is no file. Nothing was changed. Try again in a minute."
+    )]
+    ExportUnavailable,
     #[error(
         "That workout is too large to save (the limit is 256 KB). Shorten the notes or split it in two."
     )]
@@ -84,7 +89,9 @@ impl IntoResponse for ApiError {
             Self::TooLarge | Self::ExerciseTooLarge | Self::RoutineTooLarge => {
                 StatusCode::PAYLOAD_TOO_LARGE
             }
-            Self::Internal | Self::SharedUnavailable => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::Internal | Self::SharedUnavailable | Self::ExportUnavailable => {
+                StatusCode::INTERNAL_SERVER_ERROR
+            }
         };
         (status, Json(json!({ "error": self.to_string() }))).into_response()
     }

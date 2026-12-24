@@ -22,7 +22,7 @@ use aws_sdk_dynamodb::types::{
 use tetsu_core::{CustomExercise, ExerciseId, Routine, Stats, Workout};
 use uuid::Uuid;
 
-use crate::store::{Change, Loaded, Shared, Store, StoreError, StoredWorkout};
+use crate::store::{Change, Export, Loaded, Shared, Store, StoreError, StoredWorkout};
 
 type Item = HashMap<String, AttributeValue>;
 
@@ -133,9 +133,14 @@ pub fn workout_to_item(user: &str, stored: &StoredWorkout) -> Result<Item, Store
 /// If a stored attribute is missing or not valid JSON for its type.
 pub fn item_to_workout(item: &Item) -> Result<StoredWorkout, StoreError> {
     Ok(StoredWorkout {
-        workout: from_json(text(item, "workout")?, "workout")?,
+        workout: item_to_bare_workout(item)?,
         summary: from_json(text(item, "summary")?, "summary")?,
     })
+}
+
+/// For an item read without its summary.
+fn item_to_bare_workout(item: &Item) -> Result<Workout, StoreError> {
+    from_json(text(item, "workout")?, "workout")
 }
 
 /// # Errors
@@ -197,6 +202,27 @@ pub fn routine_to_item(user: &str, r: &Routine) -> Result<Item, StoreError> {
 /// If the stored attribute is missing or not valid JSON for its type.
 pub fn item_to_routine(item: &Item) -> Result<Routine, StoreError> {
     from_json(text(item, "routine")?, "routine")
+}
+
+/// Sorts a person's items into what an export holds, by the start of each `sk`. A prefix this code
+/// doesn't know is skipped, as the stats are: they are worked out from the workouts, and an item
+/// kind added later must not break the export until it is taught about it.
+///
+/// # Errors
+/// If any item it does know is unreadable. A file with a workout quietly missing is worse than none.
+pub fn export_from_items(items: &[Item]) -> Result<Export, StoreError> {
+    let mut export = Export::default();
+    for item in items {
+        let sk = text(item, "sk")?;
+        if sk.starts_with(WORKOUT_PREFIX) {
+            export.workouts.push(item_to_bare_workout(item)?);
+        } else if sk.starts_with(CUSTOM_EXERCISE_PREFIX) {
+            export.custom_exercises.push(item_to_custom_exercise(item)?);
+        } else if sk.starts_with(ROUTINE_PREFIX) {
+            export.routines.push(item_to_routine(item)?);
+        }
+    }
+    Ok(export)
 }
 
 fn json<T: serde::Serialize>(value: &T) -> Result<String, StoreError> {
@@ -461,18 +487,25 @@ impl DynamoStore {
         batch_items(out, &self.table)
     }
 
-    /// Every item under `begins_with(sk, prefix)`, last first (for workouts, newest first),
-    /// following pages until `limit` items are collected (or there are no more).
+    /// Every item under `begins_with(sk, prefix)`, or all the person's items with no prefix. They
+    /// come last first (for workouts, newest first), following pages until `limit` items are
+    /// collected (or there are no more).
     async fn query(
         &self,
         user: &str,
-        prefix: &str,
+        prefix: Option<&str>,
         limit: Option<usize>,
         after_sk: Option<String>,
         projection: &[&str],
     ) -> Result<Vec<Item>, StoreError> {
         if limit == Some(0) {
             return Ok(Vec::new());
+        }
+        let mut values = Item::from([(":pk".to_owned(), s(user_pk(user)))]);
+        let mut condition = "pk = :pk";
+        if let Some(prefix) = prefix {
+            values.insert(":prefix".to_owned(), s(prefix));
+            condition = "pk = :pk AND begins_with(sk, :prefix)";
         }
         let names: HashMap<String, String> = projection
             .iter()
@@ -490,9 +523,8 @@ impl DynamoStore {
                 .client
                 .query()
                 .table_name(&self.table)
-                .key_condition_expression("pk = :pk AND begins_with(sk, :prefix)")
-                .expression_attribute_values(":pk", s(user_pk(user)))
-                .expression_attribute_values(":prefix", s(prefix))
+                .key_condition_expression(condition)
+                .set_expression_attribute_values(Some(values.clone()))
                 .projection_expression(&projection)
                 .set_expression_attribute_names(Some(names.clone()))
                 .scan_index_forward(false)
@@ -616,7 +648,13 @@ impl Store for DynamoStore {
 
     async fn list_custom_exercises(&self, user: &str) -> Result<Vec<CustomExercise>, StoreError> {
         let items = self
-            .query(user, CUSTOM_EXERCISE_PREFIX, None, None, &["exercise"])
+            .query(
+                user,
+                Some(CUSTOM_EXERCISE_PREFIX),
+                None,
+                None,
+                &["exercise"],
+            )
             .await?;
         items.iter().map(item_to_custom_exercise).collect()
     }
@@ -636,7 +674,7 @@ impl Store for DynamoStore {
 
     async fn list_routines(&self, user: &str) -> Result<Vec<Routine>, StoreError> {
         let items = self
-            .query(user, ROUTINE_PREFIX, None, None, &["routine"])
+            .query(user, Some(ROUTINE_PREFIX), None, None, &["routine"])
             .await?;
         items.iter().map(item_to_routine).collect()
     }
@@ -659,7 +697,7 @@ impl Store for DynamoStore {
         let items = self
             .query(
                 user,
-                WORKOUT_PREFIX,
+                Some(WORKOUT_PREFIX),
                 Some(limit),
                 after.map(workout_sk),
                 &["workout", "summary"],
@@ -671,12 +709,18 @@ impl Store for DynamoStore {
     /// The documented rebuild path (PLAN § Storage): the one request that reads everything.
     async fn all_workouts(&self, user: &str) -> Result<Vec<Workout>, StoreError> {
         let items = self
-            .query(user, WORKOUT_PREFIX, None, None, &["workout"])
+            .query(user, Some(WORKOUT_PREFIX), None, None, &["workout"])
             .await?;
-        items
-            .iter()
-            .map(|item| from_json(text(item, "workout")?, "workout"))
-            .collect()
+        items.iter().map(item_to_bare_workout).collect()
+    }
+
+    /// One query over the whole partition, following every page: a page is at most 1 MB, which can
+    /// be less than a year of workouts. The projection leaves the
+    /// summaries and stats behind. The read is consistent because the phone stops keeping a
+    /// workout once it is saved, so one saved a moment ago must be here.
+    async fn export(&self, user: &str) -> Result<Export, StoreError> {
+        let kinds = ["sk", "workout", "exercise", "routine"];
+        export_from_items(&self.query(user, None, None, None, &kinds).await?)
     }
 
     async fn commit(
@@ -1165,5 +1209,187 @@ mod tests {
             [key(USER, format!("CUSTOMEX#{CUSTOM}"))],
             "the owner's partition, and only the exercise it uses"
         );
+    }
+
+    // ---------- export ----------
+
+    fn routine() -> Routine {
+        serde_json::from_value(json!({"id": ID, "name": "Push day", "exercise_ids": ["0007"]}))
+            .expect("fixture is a valid routine")
+    }
+
+    /// What a partition can hold, projected as the export reads it: no summaries, and the stats
+    /// down to their key.
+    fn partition() -> Vec<Item> {
+        let w = stored(workout(
+            ID,
+            "felt, \"strong\"\n重い",
+            &json!([{"weight_lb": 102.5, "reps": 10}]),
+        ));
+        let mut workout = workout_to_item(USER, &w).expect("marshals");
+        workout.remove("summary");
+        vec![
+            workout,
+            key(USER, STATS_SK),
+            routine_to_item(USER, &routine()).expect("marshals"),
+            custom_exercise_to_item(USER, &belt_squat()).expect("marshals"),
+        ]
+    }
+
+    #[test]
+    fn an_export_sorts_every_kind_of_item_and_skips_the_stats_and_kinds_it_does_not_know() {
+        let mut items = partition();
+        items.push(key(USER, "BODYWEIGHT#2027-01-01"));
+        let export = export_from_items(&items).expect("readable");
+        assert_eq!(
+            export.workouts,
+            [item_to_bare_workout(&items[0]).expect("readable")]
+        );
+        assert_eq!(export.workouts[0].notes, "felt, \"strong\"\n重い");
+        assert_eq!(export.custom_exercises, [belt_squat()]);
+        assert_eq!(export.routines, [routine()]);
+        assert_eq!(export_from_items(&[]).expect("readable"), Export::default());
+    }
+
+    #[test]
+    fn one_unreadable_item_fails_the_whole_export() {
+        for (sk, attribute) in [
+            (workout_sk(uuid()), "workout"),
+            (custom_exercise_sk(&belt_squat().id), "exercise"),
+            (routine_sk(uuid()), "routine"),
+        ] {
+            let mut items = partition();
+            let mut bad = key(USER, sk);
+            items.push(bad.clone());
+            assert!(
+                matches!(export_from_items(&items), Err(StoreError::Backend(_))),
+                "{attribute} is missing"
+            );
+            bad.insert(attribute.into(), s("{not json"));
+            items.pop();
+            items.insert(0, bad);
+            assert!(
+                matches!(export_from_items(&items), Err(StoreError::Backend(_))),
+                "{attribute} is corrupt"
+            );
+        }
+        let mut no_sk = partition();
+        no_sk[0].remove("sk");
+        assert!(export_from_items(&no_sk).is_err());
+    }
+
+    /// Items as DynamoDB sends them. Only the attributes an export asks for, which are all text.
+    fn on_the_wire(items: &[Item]) -> serde_json::Value {
+        let of = |item: &Item| -> serde_json::Value {
+            ["pk", "sk", "workout", "exercise", "routine"]
+                .iter()
+                .filter_map(|name| Some(((*name).to_owned(), json!({"S": text(item, name).ok()?}))))
+                .collect::<serde_json::Map<_, _>>()
+                .into()
+        };
+        items.iter().map(of).collect()
+    }
+
+    /// Runs one export against a stand-in for DynamoDB on this machine that gives `replies` in
+    /// turn. Returns what came of it and the requests that were made.
+    async fn export_against(
+        replies: Vec<(u16, serde_json::Value)>,
+    ) -> (Result<Export, StoreError>, Vec<serde_json::Value>) {
+        use aws_sdk_dynamodb::config::{BehaviorVersion, Credentials, Region, retry::RetryConfig};
+        use std::sync::{Arc, Mutex};
+
+        let replies = Arc::new(Mutex::new(replies.into_iter()));
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let seen = asked.clone();
+        let app = axum::Router::new().fallback(move |body: String| {
+            let (status, reply) = replies
+                .lock()
+                .expect("not poisoned")
+                .next()
+                .unwrap_or((400, json!({"message": "one request too many"})));
+            let asked = serde_json::from_str(&body).expect("a JSON request");
+            seen.lock().expect("not poisoned").push(asked);
+            let status = axum::http::StatusCode::from_u16(status).expect("a status");
+            async move { (status, reply.to_string()) }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("binds");
+        let address = listener.local_addr().expect("has an address");
+        let server = tokio::spawn(async move { axum::serve(listener, app).await });
+
+        let config = aws_sdk_dynamodb::Config::builder()
+            .behavior_version(BehaviorVersion::latest())
+            .region(Region::new("us-east-1"))
+            .credentials_provider(Credentials::new("test", "test", None, None, "test"))
+            .endpoint_url(format!("http://{address}"))
+            .retry_config(RetryConfig::disabled())
+            .build();
+        let store = DynamoStore::new(Client::from_conf(config), "tetsu");
+        let result = store.export(USER).await;
+        server.abort();
+        let asked = asked.lock().expect("not poisoned").clone();
+        (result, asked)
+    }
+
+    #[tokio::test]
+    async fn an_export_reads_every_page_of_the_callers_partition_and_only_that() {
+        let all = partition();
+        let last = json!({"pk": {"S": "USER#7b2c-user"}, "sk": {"S": "STATS"}});
+        let (export, asked) = export_against(vec![
+            (
+                200,
+                json!({"Items": on_the_wire(&all[..2]), "LastEvaluatedKey": last}),
+            ),
+            // A page can be empty and still not be the last.
+            (200, json!({"Items": [], "LastEvaluatedKey": last})),
+            (200, json!({"Items": on_the_wire(&all[2..])})),
+        ])
+        .await;
+        assert_eq!(
+            export.expect("reads"),
+            export_from_items(&all).expect("readable")
+        );
+
+        assert_eq!(asked.len(), 3);
+        assert_eq!(asked[0].get("ExclusiveStartKey"), None);
+        assert_eq!(asked[1]["ExclusiveStartKey"], last);
+        assert_eq!(asked[2]["ExclusiveStartKey"], last);
+        for request in &asked {
+            assert_eq!(request["TableName"], "tetsu");
+            assert_eq!(request["KeyConditionExpression"], "pk = :pk");
+            assert_eq!(
+                request["ExpressionAttributeValues"],
+                json!({":pk": {"S": "USER#7b2c-user"}})
+            );
+            assert_eq!(request["ConsistentRead"], true);
+            assert_eq!(
+                request["ProjectionExpression"],
+                "#sk, #workout, #exercise, #routine"
+            );
+            assert_eq!(
+                request["ExpressionAttributeNames"],
+                json!({"#sk": "sk", "#workout": "workout", "#exercise": "exercise", "#routine": "routine"})
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_page_that_fails_part_way_fails_the_whole_export() {
+        let last = json!({"pk": {"S": "USER#7b2c-user"}, "sk": {"S": "STATS"}});
+        let (export, asked) = export_against(vec![
+            (
+                200,
+                json!({"Items": on_the_wire(&partition()), "LastEvaluatedKey": last}),
+            ),
+            (
+                400,
+                json!({"__type": "com.amazonaws.dynamodb.v20120810#ProvisionedThroughputExceededException",
+                       "message": "slow down"}),
+            ),
+        ])
+        .await;
+        assert!(matches!(export, Err(StoreError::Backend(_))), "{export:?}");
+        assert_eq!(asked.len(), 2);
     }
 }
