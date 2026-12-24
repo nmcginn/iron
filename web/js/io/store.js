@@ -11,6 +11,7 @@
 // migration function in core.
 
 import { isSettings } from "../core/custom-exercises.js";
+import { isRoutines } from "../core/routines.js";
 import { isSummaryView } from "../core/summary-view.js";
 import { isActiveWorkout, isEditDraft } from "../core/workout.js";
 
@@ -20,6 +21,7 @@ export const KEYS = {
   pending: "tetsu.pending.v1",
   stats: "tetsu.stats.v1",
   settings: "tetsu.settings.v1", // the exercises this person made
+  routines: "tetsu.routines.v1",
   // sessionStorage: the last summary shown, so a reload needs no network. v2 added the exercise
   // ids for the muscle map. A v1 copy has no migration: it is ignored and fetched again.
   summary: "tetsu.summary.v2",
@@ -283,6 +285,16 @@ export function createStore(storage, log = console, session = null) {
     /** @param {import("../core/custom-exercises.js").Settings} settings @returns {WriteResult} */
     saveSettings(settings) {
       return write(KEYS.settings, settings);
+    },
+
+    /** @returns {import("../core/routines.js").Routines | null} */
+    loadRoutines() {
+      return /** @type {any} */ (read(KEYS.routines, isRoutines, null)) ?? null;
+    },
+
+    /** @param {import("../core/routines.js").Routines} routines @returns {WriteResult} */
+    saveRoutines(routines) {
+      return write(KEYS.routines, routines);
     },
 
     /**

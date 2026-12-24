@@ -9,6 +9,7 @@ import { api } from "./io/api.js";
 import { auth } from "./io/auth.js";
 import { loadCatalog } from "./io/catalog.js";
 import { createCustomExercises } from "./io/custom-exercises.js";
+import { createRoutines } from "./io/routines.js";
 import { createStore, store } from "./io/store.js";
 import { createSync } from "./io/sync.js";
 import { createUpdates } from "./io/updates.js";
@@ -19,8 +20,9 @@ import { mountHistoryDetail } from "./ui/history-detail.js";
 import { mountHome } from "./ui/home.js";
 import { mountLogin } from "./ui/login.js";
 import { mountPicker } from "./ui/picker.js";
+import { mountRoutineForm } from "./ui/routine-form.js";
 import { mountShare } from "./ui/share.js";
-import { activeSlot, editingSlot } from "./ui/slot.js";
+import { activeSlot, editingSlot, routineSlot } from "./ui/slot.js";
 import { mountSummary } from "./ui/summary.js";
 import { createUpdateBanner } from "./ui/update-banner.js";
 import { mountWorkout } from "./ui/workout.js";
@@ -33,6 +35,7 @@ import { mountWorkout } from "./ui/workout.js";
  *   auth: typeof auth,
  *   authMessage: string | null,
  *   customExercises: ReturnType<typeof createCustomExercises>,
+ *   routines: ReturnType<typeof createRoutines>,
  *   catalog: import("./io/catalog.js").Exercise[],
  *   byId: Map<string, import("./io/catalog.js").Exercise>,
  *   now: () => number,
@@ -41,6 +44,7 @@ import { mountWorkout } from "./ui/workout.js";
  *   scrollTo: string | null,
  *   search: {query: string, equipment: string} | null,
  *   historyPlace: {count: number, scrollY: number} | null,
+ *   routineDraft: import("./ui/slot.js").RoutineDraft | null,
  * }} Ctx
  *   `catalog` and `byId` hold the built-in exercises and this person's own. They are replaced when
  *   those change, so read them from `ctx` each time. `search` is what the picker was looking for,
@@ -78,6 +82,7 @@ async function boot() {
 
   const sync = createSync({ store, api });
   const customExercises = createCustomExercises({ store, api });
+  const routines = createRoutines({ store, api });
   /** @type {Ctx} */
   const ctx = {
     store,
@@ -86,6 +91,7 @@ async function boot() {
     auth,
     authMessage: signedIn && !signedIn.ok ? signedIn.message : null,
     customExercises,
+    routines,
     ...mergeCatalog(loaded.catalog, customExercises.all()),
     now: () => Date.now(),
     randomBytes16: () => crypto.getRandomValues(new Uint8Array(16)),
@@ -95,6 +101,7 @@ async function boot() {
     scrollTo: null,
     search: null,
     historyPlace: null,
+    routineDraft: null,
   };
   // First to subscribe, so by the time a screen hears of a change, `ctx` has it.
   customExercises.subscribe(() => {
@@ -137,6 +144,12 @@ async function boot() {
         return mountPicker(root, ctx, editingSlot(ctx, id));
       case "edit-exercise":
         return mountExerciseForm(root, ctx, editingSlot(ctx, id), exerciseId);
+      case "routine":
+        return mountRoutineForm(root, ctx, id);
+      case "routine-picker":
+        return mountPicker(root, ctx, routineSlot(ctx, id));
+      case "routine-exercise":
+        return mountExerciseForm(root, ctx, routineSlot(ctx, id), exerciseId);
       case "share":
         return mountShare(root, ctx, id);
       default:
@@ -154,9 +167,11 @@ async function boot() {
     window.addEventListener("online", () => {
       void sync.drain();
       void customExercises.sync();
+      void routines.sync();
     });
     void sync.drain();
     void customExercises.sync();
+    void routines.sync();
     void sync.refreshStats();
   }
 

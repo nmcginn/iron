@@ -61,13 +61,14 @@ export function cycleRegion(load, region) {
 }
 
 /**
- * Turns what is on the form into an exercise, or says what is missing.
- * @param {{id: string, name: string, equipment: string, load: ReadonlyMap<Region, Load>}} form
- * @returns {{ok: true, exercise: CustomExercise} | {ok: false, message: string}}
+ * @param {string} name as it was typed
+ * @param {string} what it names, for the message: "exercise"
+ * @returns {{ok: true, name: string} | {ok: false, message: string}} the name on one line, with
+ *   no stray spaces
  */
-export function buildExercise({ id, name, equipment, load }) {
+export function checkName(name, what) {
   const tidy = name.replace(/[\s\p{Cc}]+/gu, " ").trim();
-  if (tidy === "") return { ok: false, message: "Give the exercise a name." };
+  if (tidy === "") return { ok: false, message: `Give the ${what} a name.` };
   const chars = Array.from(tidy).length;
   if (chars > MAX_NAME_CHARS) {
     return {
@@ -75,6 +76,17 @@ export function buildExercise({ id, name, equipment, load }) {
       message: `The name is ${chars} characters long; the limit is ${MAX_NAME_CHARS}. Shorten it.`,
     };
   }
+  return { ok: true, name: tidy };
+}
+
+/**
+ * Turns what is on the form into an exercise, or says what is missing.
+ * @param {{id: string, name: string, equipment: string, load: ReadonlyMap<Region, Load>}} form
+ * @returns {{ok: true, exercise: CustomExercise} | {ok: false, message: string}}
+ */
+export function buildExercise({ id, name, equipment, load }) {
+  const checked = checkName(name, "exercise");
+  if (!checked.ok) return checked;
   /** @param {Load} level */
   const regions = (level) => REGION_IDS.filter((r) => load.get(r) === level);
   const primary = regions("primary");
@@ -83,7 +95,7 @@ export function buildExercise({ id, name, equipment, load }) {
   }
   return {
     ok: true,
-    exercise: { id, name: tidy, equipment, primary, secondary: regions("secondary") },
+    exercise: { id, name: checked.name, equipment, primary, secondary: regions("secondary") },
   };
 }
 
