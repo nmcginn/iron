@@ -139,10 +139,13 @@ export function mountHome(root, ctx) {
   const offRoutines = ctx.routines.subscribe(drawRoutines);
   void loadRecent();
   const offSaved = ctx.sync.onSaved(() => void loadRecent());
+  const links = h("div", { class: "row" });
+  links.append(h("a", { class: "btn btn-quiet", href: "#/settings" }, "Settings"));
   if (ctx.auth.mode === "cognito" && ctx.auth.isSignedIn()) {
     // Signing out leaves the workout and the save queue alone: only the tokens go.
-    root.append(btn("btn-quiet", "Sign out", () => ctx.auth.signOut()));
+    links.append(btn("btn-quiet", "Sign out", () => ctx.auth.signOut()));
   }
+  root.append(links);
   return () => {
     unmounted = true;
     offSaved();

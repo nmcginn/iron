@@ -147,6 +147,8 @@ Tick each one on the real site:
   the weight lifted. If one shows a plain "Tetsu", note which app, because each reads links its own way.
 - [ ] In the exercise picker, tap **New exercise**, make one and log a set with it. On another phone or
   browser signed in to the same account, it is in the picker by name.
+- [ ] On a phone, tick a set and lock the screen for half a minute: the rest countdown is right when you
+  unlock it. On Android, keep the workout open until zero: the phone buzzes once.
 - [ ] On Home, tap **New routine**, make one and start it: the rows hold your last weights. On another
   phone signed in to the same account, it is on Home by name.
 

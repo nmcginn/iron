@@ -337,6 +337,13 @@ The details below are *planning defaults*: chosen while writing the tasks, witho
 - **Charts are worked out on the phone from one point per workout.** The server doesn't know the time zone, so it can't say which week a Sunday-night workout belongs to.
 - **Light theme has no switch.** It follows the phone, and comes last so that it is checked against every screen once.
 
+### 44. Rest timer and Settings (M19)
+
+- **A set that didn't reach the disk starts no rest.** The warning about it is what needs reading then.
+- **The bar keeps its place at the end of the page while idle.** Without that, Skip or an untick at the bottom of the page would shorten it, and the cards would jump. With the timer off there is no gap.
+- **The buzz only happens on the workout screen, within 2 seconds of zero.** The timer isn't running on the other screens, and a buzz when a locked phone wakes a minute late would mean nothing.
+- **Accepted: the bar can cover the next ✓** when that sits at the bottom edge of the screen. A bar that scrolled the page to avoid it would move the cards under a thumb.
+
 ### 46. Named routines (M22)
 
 - **One set of rules keeps both lists in step with the server.** Custom exercises and routines use `core/synced-list.js` and `io/synced-list.js`, and `tests/js/synced-list.test.js` runs every rule for both, so they can't drift apart. Each kind keeps its own storage key and field names.

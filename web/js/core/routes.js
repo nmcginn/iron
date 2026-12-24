@@ -2,7 +2,7 @@
 
 /**
  * @typedef {"home" | "login" | "workout" | "picker" | "summary" | "history" | "history-detail"
- *   | "exercise" | "edit" | "edit-picker" | "edit-exercise" | "share"
+ *   | "exercise" | "edit" | "edit-picker" | "edit-exercise" | "settings" | "share"
  *   | "routine" | "routine-picker" | "routine-exercise"} ScreenName
  * @typedef {{screen: ScreenName, id: string, exerciseId?: string}} Route `id` is a workout's or a
  *   routine's, or "" on screens without one. `exerciseId` is only on the exercise forms: which
@@ -23,6 +23,7 @@ const ROUTES = [
   [/^\/history\/(?<id>[^/]+)\/edit$/, "edit"],
   [/^\/history\/(?<id>[^/]+)\/edit\/add$/, "edit-picker"],
   [/^\/history\/(?<id>[^/]+)\/edit\/add\/(?<exerciseId>[^/]+)$/, "edit-exercise"],
+  [/^\/settings$/, "settings"],
   [/^\/routine\/(?<id>[^/]+)$/, "routine"],
   [/^\/routine\/(?<id>[^/]+)\/add$/, "routine-picker"],
   [/^\/routine\/(?<id>[^/]+)\/add\/(?<exerciseId>[^/]+)$/, "routine-exercise"],

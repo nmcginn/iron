@@ -20,6 +20,7 @@ import { mountHistoryDetail } from "./ui/history-detail.js";
 import { mountHome } from "./ui/home.js";
 import { mountLogin } from "./ui/login.js";
 import { mountPicker } from "./ui/picker.js";
+import { mountSettings } from "./ui/settings.js";
 import { mountRoutineForm } from "./ui/routine-form.js";
 import { mountShare } from "./ui/share.js";
 import { activeSlot, editingSlot, routineSlot } from "./ui/slot.js";
@@ -144,6 +145,8 @@ async function boot() {
         return mountPicker(root, ctx, editingSlot(ctx, id));
       case "edit-exercise":
         return mountExerciseForm(root, ctx, editingSlot(ctx, id), exerciseId);
+      case "settings":
+        return mountSettings(root, ctx);
       case "routine":
         return mountRoutineForm(root, ctx, id);
       case "routine-picker":
