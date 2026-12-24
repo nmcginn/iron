@@ -258,7 +258,8 @@ test("made offline, a routine survives a reload, starts, and reaches the person'
   await expect
     .poll(async () => (await onServer(request, user)).map((r) => r.name))
     .toEqual(["Garage day"]);
-  expect((await stored(page, "routines")).unsaved_routine_ids).toEqual([]);
+  // The server has it a moment before its answer reaches the phone.
+  await expect.poll(async () => (await stored(page, "routines")).unsaved_routine_ids).toEqual([]);
 
   const context = await browser.newContext();
   const other = await context.newPage();

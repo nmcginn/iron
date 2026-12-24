@@ -128,6 +128,18 @@ test("reloading offline in the middle of a workout restores every row and check"
   expect(await page.evaluate(() => localStorage.getItem("tetsu.active.v1"))).toBe(before);
 });
 
+test("How to works with no network, even the first time it is tapped", async ({
+  page,
+  context,
+}) => {
+  await install(page);
+  await context.setOffline(true);
+  await page.reload();
+  await startWithExercise(page, "lateral raise", NAME);
+  await page.getByRole("button", { name: `How to do ${NAME}` }).click();
+  await expect(page.locator(".card .how-to li").first()).toBeVisible();
+});
+
 test("a signal too weak to answer delays opening by one short wait, not one per file", async ({
   page,
   site,
