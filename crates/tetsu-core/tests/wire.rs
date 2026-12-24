@@ -4,7 +4,9 @@ mod common;
 
 use common::*;
 use serde_json::{Value, json};
-use tetsu_core::{ExerciseId, RecordKind, Stats, Summary, Workout, summarize, validate};
+use tetsu_core::{
+    ExerciseId, ProgressPoint, RecordKind, Stats, Summary, Workout, summarize, validate,
+};
 
 fn plan_workout() -> Value {
     json!({
@@ -166,4 +168,31 @@ fn record_kinds_are_lowercase_strings() {
             k
         );
     }
+}
+
+#[test]
+fn a_progress_point_has_the_documented_shape() {
+    let w = workout(
+        1,
+        18,
+        vec![
+            // 30 × (1 + 10/30) = 40. The 13-rep set is heavier, and has no estimate.
+            entry("0007", &[(30.0, 10), (25.0, 12), (32.5, 13)]),
+            entry("0662", &[(0.0, 20), (0.0, 13)]),
+        ],
+    );
+    let v = serde_json::to_value(ProgressPoint::of(&w)).expect("ok");
+    assert_eq!(
+        v,
+        json!({
+            "started_at": "2026-12-18T17:00:00Z",
+            "volume_lb": 1022.5, // 300 + 300 + 422.5
+            "exercises": [
+                { "exercise_id": "0007", "set_count": 3, "heaviest_lb": 32.5,
+                  "best_e1rm_lb": 40, "most_reps": null },
+                { "exercise_id": "0662", "set_count": 2, "heaviest_lb": null,
+                  "best_e1rm_lb": null, "most_reps": 20 },
+            ],
+        })
+    );
 }

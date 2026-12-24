@@ -360,3 +360,11 @@ The details below are *planning defaults*: chosen while writing the tasks, witho
 - **Accepted: up and back down can land 0.1 lb away.** 225 lb reads 102.1 kg, and coming back to 102.1 stores 225.1 lb. Typing the number already shown does the same. Undoing that would mean remembering where the weight came from.
 - **Accepted: sums can look 0.1 kg out,** because the server adds up pounds that were rounded to 0.1. The estimated 1RM of 100 kg × 10 shows as 133.4 kg, not 133.3.
 - **Unit labels moved inside the boxes, under the number.** Beside it, they left the number a few pixels at 320 px, and cut off "102.5" on wide screens too. Below 370 px the ✓ gives up some of its width as well, down to 44 px.
+
+### 48. Progress (M23)
+
+- **The kept reply belongs to a sign-in.** It is dropped on every save and delete, after 10 minutes, and when the sign-in changes, which another tab can do without this one reloading. A reply that was on its way when one of those happened is thrown away and asked for again.
+- **A reply from the first 5 seconds after a save or delete is shown but not kept.** The query is eventually consistent (PLAN § Storage), so it can miss that change, and keeping it would make the workout look lost for 10 minutes.
+- **A workout still waiting to save isn't in the totals, and the screen says so.** Adding it on the phone would mean working out volume in a second place. The totals update by themselves once it saves.
+- **Accepted: a workout that started more than a day after its id was made can be left out.** The key range relies on the two times being close, and the app always makes both at Start.
+- **Accepted: sets of a deleted exercise count for no muscle,** because nobody knows any more which ones it worked. They still count in the volume.

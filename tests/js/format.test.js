@@ -4,10 +4,13 @@ import { nextDelayMs } from "../../web/js/core/backoff.js";
 import {
   formatClock,
   formatDuration,
+  formatNumber,
   formatVolume,
+  formatWeek,
   formatWeight,
   lbToUnit,
   unitToLb,
+  volumeToUnit,
 } from "../../web/js/core/format.js";
 
 test("weights drop a trailing .0 and keep a real tenth", () => {
@@ -93,4 +96,22 @@ test("the running clock shows minutes and seconds, then hours", () => {
   assert.equal(formatClock(3599), "59:59");
   assert.equal(formatClock(3725), "1:02:05");
   assert.equal(formatClock(-5), "0:00");
+});
+
+test("a week shows its Monday and Sunday, both months when it has two, and the years at New Year", () => {
+  // Versions of the built-in formatter differ in the spaces round the dash.
+  const week = (/** @type {string} */ monday, /** @type {string} */ locale) =>
+    formatWeek(monday, { locale }).replace(/\s*–\s*/, " – ");
+  assert.equal(week("2026-12-14", "en-US"), "Dec 14 – 20");
+  assert.equal(week("2026-11-30", "en-US"), "Nov 30 – Dec 6");
+  assert.equal(week("2026-12-28", "en-US"), "Dec 28, 2026 – Jan 3, 2027");
+  assert.equal(week("2026-12-14", "en-GB"), "14 – 20 Dec");
+});
+
+test("a volume as a number is the one its text shows", () => {
+  for (const unit of /** @type {const} */ (["lb", "kg"])) {
+    const shown = `${formatNumber(volumeToUnit(12_340, unit))} ${unit}`;
+    assert.equal(shown, formatVolume(12_340, unit));
+  }
+  assert.equal(volumeToUnit(12_340, "kg"), 5597); // 5,597.33
 });

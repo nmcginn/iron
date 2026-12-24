@@ -18,6 +18,7 @@ use tetsu_api::{
     router,
 };
 use tetsu_core::{CustomExercise, ExerciseId, Routine, Stats, Workout};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -197,6 +198,7 @@ async fn every_route_but_health_and_shared_needs_a_user() {
         (Method::PUT, format!("{a_path}/share"), None),
         (Method::DELETE, format!("{a_path}/share"), None),
         (Method::GET, "/api/exercises/custom".to_owned(), None),
+        (Method::GET, SINCE_DECEMBER.to_owned(), None),
         (
             Method::PUT,
             format!("/api/exercises/custom/{}", custom_id(1)),
@@ -1413,6 +1415,147 @@ async fn routines_and_workouts_never_change_each_other() {
     );
 }
 
+// ---------- progress ----------
+
+const SINCE_DECEMBER: &str = "/api/progress?since=2026-12-01T00:00:00Z";
+
+/// A workout of one set of `reps` at 1 lb, whose UUIDv7 was made at `id_time`.
+fn made_at(id_time: &str, started_at: &str, reps: u32) -> Value {
+    let made = OffsetDateTime::parse(id_time, &Rfc3339).unwrap();
+    let ms = u128::try_from(made.unix_timestamp_nanos() / 1_000_000).unwrap();
+    let mut w = workout(
+        ms << 80 | 7 << 76 | 2 << 62 | u128::from(reps),
+        1,
+        &[(1.0, reps)],
+    );
+    let started = OffsetDateTime::parse(started_at, &Rfc3339).unwrap();
+    w["started_at"] = json!(started_at);
+    w["ended_at"] = json!((started + time::Duration::HOUR).format(&Rfc3339).unwrap());
+    w
+}
+
+fn started(t: &str, reps: u32) -> Value {
+    made_at(t, t, reps)
+}
+
+/// The volumes of the points, which with `made_at` are the reps of each workout.
+async fn volumes(api: &Api, uri: &str) -> Vec<u64> {
+    let res = api.get(uri).await;
+    assert_eq!(res.status, 200, "{}", res.text);
+    let body = res.json();
+    let items = body["items"].as_array().unwrap();
+    items
+        .iter()
+        .map(|p| p["volume_lb"].as_u64().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn progress_of_a_new_account_is_an_empty_list() {
+    let res = api().get(SINCE_DECEMBER).await;
+    assert_eq!(res.status, 200);
+    assert_eq!(res.json(), json!({"items": []}));
+}
+
+#[tokio::test]
+async fn progress_has_the_documented_shape() {
+    let api = api();
+    let t = "2026-12-18T17:00:00Z";
+    let mut w = started(t, 1);
+    w["notes"] = json!("private");
+    w["exercises"] = json!([
+        {"exercise_id": "0007", "sets": [{"weight_lb": 102.25, "reps": 1}]},
+        {"exercise_id": custom_id(1), "sets": [{"weight_lb": 0, "reps": 13}, {"weight_lb": 0, "reps": 12}]},
+    ]);
+    api.put(&w).await;
+    assert_eq!(
+        api.get(SINCE_DECEMBER).await.json(),
+        json!({"items": [{"started_at": t, "volume_lb": 102.3, "exercises": [
+            {"exercise_id": "0007", "set_count": 1, "heaviest_lb": 102.3, "best_e1rm_lb": 102.3,
+             "most_reps": null},
+            {"exercise_id": custom_id(1), "set_count": 2, "heaviest_lb": null, "best_e1rm_lb": null,
+             "most_reps": 13},
+        ]}]})
+    );
+}
+
+#[tokio::test]
+async fn progress_starts_exactly_at_since_and_is_oldest_first() {
+    let api = api();
+    for w in [
+        started("2026-12-20T17:00:00Z", 4),
+        started("2026-11-30T23:59:59.999Z", 1),
+        started("2026-12-01T00:00:00Z", 2),
+        started("2026-12-01T00:00:00.001Z", 3),
+    ] {
+        assert_eq!(api.put(&w).await.status, 200);
+    }
+    assert_eq!(volumes(&api, SINCE_DECEMBER).await, [2, 3, 4]);
+    // The same moment, written in another time zone.
+    let uri = "/api/progress?since=2026-12-01T09:00:00%2B09:00";
+    assert_eq!(volumes(&api, uri).await, [2, 3, 4]);
+}
+
+#[tokio::test]
+async fn progress_goes_by_when_a_workout_started_not_by_when_its_id_was_made() {
+    let api = api();
+    for w in [
+        // Logged in December for a day in November.
+        made_at("2026-12-10T12:00:00Z", "2026-11-20T17:00:00Z", 1),
+        // The phone's clock was put right by some hours between the id and the start.
+        made_at("2026-11-30T01:00:00Z", "2026-12-01T00:00:00Z", 2),
+        // Two that swap places.
+        made_at("2026-12-06T12:00:00Z", "2026-12-04T17:00:00Z", 3),
+        made_at("2026-12-05T12:00:00Z", "2026-12-05T17:00:00Z", 4),
+    ] {
+        assert_eq!(api.put(&w).await.status, 200);
+    }
+    assert_eq!(volumes(&api, SINCE_DECEMBER).await, [2, 3, 4]);
+}
+
+#[tokio::test]
+async fn progress_follows_an_edit_and_a_delete() {
+    let api = api();
+    let mut w = started("2026-12-18T17:00:00Z", 5);
+    api.put(&w).await;
+    w["exercises"][0]["sets"][0]["reps"] = json!(8);
+    api.put(&w).await;
+    assert_eq!(volumes(&api, SINCE_DECEMBER).await, [8]);
+    let uri = format!("/api/workouts/{}", w["id"].as_str().unwrap());
+    call(&api.app, Method::DELETE, &uri, Some(ME), None).await;
+    assert_eq!(volumes(&api, SINCE_DECEMBER).await, [0_u64; 0]);
+}
+
+#[tokio::test]
+async fn progress_never_includes_another_users_workouts() {
+    let api = api();
+    let t = "2026-12-18T17:00:00Z";
+    api.put(&started(t, 5)).await;
+    api.put_as(SOMEONE_ELSE, &started(t, 7)).await;
+    assert_eq!(volumes(&api, SINCE_DECEMBER).await, [5]);
+}
+
+#[tokio::test]
+async fn progress_with_a_missing_or_malformed_since_is_400_and_says_what_it_should_be() {
+    let api = api();
+    for query in [
+        "",
+        "?since=",
+        "?since=yesterday",
+        "?since=2026-12-01",
+        "?since=2026-13-01T00:00:00Z",
+        "?since=2026-12-01T09:00:00+09:00", // a bare + is a space
+        "?until=2026-12-01T00:00:00Z",
+    ] {
+        let res = api.get(&format!("/api/progress{query}")).await;
+        assert_eq!(res.status, 400, "{query}");
+        assert_eq!(
+            res.json(),
+            json!({"error": "since must be a time like 2026-01-31T00:00:00Z."})
+        );
+    }
+}
+
 // ---------- listing ----------
 
 #[tokio::test]
@@ -1658,6 +1801,11 @@ impl Store for BrokenStore {
             "AccessDeniedException: arn:aws:dynamodb:secret".into(),
         ))
     }
+    async fn workouts_since(&self, _: &str, _: OffsetDateTime) -> Result<Vec<Workout>, StoreError> {
+        Err(StoreError::Backend(
+            "AccessDeniedException: arn:aws:dynamodb:secret".into(),
+        ))
+    }
     async fn commit(&self, _: &str, _: Change<'_>, _: &Stats, _: u64) -> Result<(), StoreError> {
         Err(StoreError::Backend(
             "AccessDeniedException: arn:aws:dynamodb:secret".into(),
@@ -1688,6 +1836,7 @@ async fn a_storage_failure_is_500_with_a_kind_message_and_no_internals() {
         call(&app, Method::PUT, &a_routine, Some(ME), Some(push_day)).await,
         call(&app, Method::DELETE, &a_routine, Some(ME), None).await,
         call(&app, Method::GET, "/api/stats", Some(ME), None).await,
+        call(&app, Method::GET, SINCE_DECEMBER, Some(ME), None).await,
         call(&app, Method::GET, "/api/workouts", Some(ME), None).await,
         call(&app, Method::GET, &uri, Some(ME), None).await,
         call(&app, Method::PUT, &uri, Some(ME), Some(w.to_string())).await,

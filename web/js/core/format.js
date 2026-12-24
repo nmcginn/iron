@@ -29,8 +29,8 @@ export function unitToLb(value, unit) {
   return tenth(unit === "kg" ? value * LB_PER_KG : value);
 }
 
-/** @param {number} n @returns {string} */
-function plain(n) {
+/** @param {number} n @returns {string} "12,340", or "102.5": to 0.1, with no trailing .0 */
+export function formatNumber(n) {
   const [whole = "0", fraction] = String(Math.abs(tenth(n))).split(".");
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   const sign = tenth(n) < 0 ? "-" : "";
@@ -39,12 +39,17 @@ function plain(n) {
 
 /** @param {number} weightLb @param {Unit} unit @returns {string} "102.5 lb", "46.5 kg" */
 export function formatWeight(weightLb, unit) {
-  return `${plain(lbToUnit(weightLb, unit))} ${unit}`;
+  return `${formatNumber(lbToUnit(weightLb, unit))} ${unit}`;
+}
+
+/** @param {number} volumeLb @param {Unit} unit @returns {number} kilograms are whole */
+export function volumeToUnit(volumeLb, unit) {
+  return unit === "kg" ? Math.round(volumeLb / LB_PER_KG) : volumeLb;
 }
 
 /** @param {number} volumeLb @param {Unit} unit @returns {string} "12,340 lb", or whole kilograms */
 export function formatVolume(volumeLb, unit) {
-  return `${plain(unit === "kg" ? Math.round(volumeLb / LB_PER_KG) : volumeLb)} ${unit}`;
+  return `${formatNumber(volumeToUnit(volumeLb, unit))} ${unit}`;
 }
 
 /**
@@ -103,4 +108,19 @@ export function formatTime(iso, { locale, timeZone } = {}) {
     minute: "2-digit",
     timeZone,
   }).format(new Date(iso));
+}
+
+/**
+ * @param {string} week the date of its Monday, "2026-12-14"
+ * @param {{locale?: string}} [options]
+ * @returns {string} "Dec 14 – 20" in en-US, or "Nov 30 – Dec 6" across two months
+ */
+export function formatWeek(week, { locale } = {}) {
+  const monday = new Date(week); // a date alone is midnight UTC, and is shown as such
+  const sunday = new Date(monday.getTime() + 6 * 24 * 60 * 60 * 1000);
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).formatRange(monday, sunday);
 }

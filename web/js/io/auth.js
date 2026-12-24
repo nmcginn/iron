@@ -163,6 +163,14 @@ export function createAuth({
     /** @returns {boolean} are there tokens (even ones that need refreshing)? */
     isSignedIn: () => loadTokens() !== null,
 
+    /**
+     * For telling whether something kept in memory is still this person's: another tab may have
+     * signed someone else in.
+     * @returns {string | null} changes with every sign-in, but not when a token is refreshed
+     */
+    session: () =>
+      mode === "cognito" ? (loadTokens()?.refresh_token ?? null) : (config.auth.user ?? null),
+
     /** @returns {boolean} can this person use the app? Dev mode has no tokens but is always in. */
     hasAccess: () => mode !== "cognito" || loadTokens() !== null,
 
