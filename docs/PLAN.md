@@ -56,7 +56,7 @@ The maintainer and one or two friends, in a home gym, holding a phone in one han
   - Weight step is **1 lb for cable** and **5 lb for everything else**.
   - Reps step is 1.
   - Weight is clamped to 0–1000 and rounded to 0.1. Reps are clamped to 0–100.
-- **Changing a row's weight** also changes the weight of every *later, unchecked* row of the same exercise that had the same old weight (setup default, D12). Example: rows are 100/100/100 and the first is checked. Changing row 2 to 105 makes row 3 105 too.
+- **Changing a row's weight** also changes the weight of every *later, unchecked* row of the same exercise that had the same old weight (setup default, D12). Example: rows are 100/100/100 and the first is checked. Changing row 2 to 105 makes row 3 105 too. While a weight is being typed, the rows that follow are the ones that matched before the first digit, so typing 102.5 never picks up a set of 10 on the way.
 - **Add set** appends a copy of the exercise's last row, unchecked. **Remove set** and **remove exercise** need no confirmation. Undo is not in scope.
 - **Reorder exercises** with up and down buttons. Drag-and-drop is not needed.
 - **Finish**:
