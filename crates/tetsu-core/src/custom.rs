@@ -90,6 +90,15 @@ pub enum CustomExerciseError {
     NoPrimary,
 }
 
+/// A name as it is kept: every run of spaces, line breaks and control characters is one space, and
+/// there are none at the ends.
+pub(crate) fn on_one_line(name: &str) -> String {
+    name.split(|c: char| c.is_whitespace() || c.is_control())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// Check an exercise and return it normalised: the name on one line without stray spaces, each
 /// region once and in PLAN's order, and no main muscle listed again as secondary.
 ///
@@ -101,12 +110,7 @@ pub fn validate_custom_exercise(
     if !e.id.is_custom() {
         return Err(CustomExerciseError::BuiltIn(e.id.to_string()));
     }
-    e.name = e
-        .name
-        .split(|c: char| c.is_whitespace() || c.is_control())
-        .filter(|word| !word.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
+    e.name = on_one_line(&e.name);
     if e.name.is_empty() {
         return Err(CustomExerciseError::NoName);
     }

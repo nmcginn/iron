@@ -78,37 +78,6 @@ Every task here also does these, so they aren't repeated below:
   - Playwright: switch to kg, log a set at 100 kg, and the API receives 220.5 lb. Opening, focusing and leaving a field without typing sends the original pounds. The summary, history, detail and shared page all show kg. Switching back shows the same pounds as before. Changing the unit mid-workout keeps every row and ✓.
   - `grep` finds no hard-coded `lb` unit text left in `web/js/ui`.
 
-### M22: Named routines
-
-- [ ] **People can name a list of exercises, like "Push day", and start it from Home in one tap.**
-  *Needs:* nothing open. Contracts: PLAN § Routines, § API, § Storage.
-
-  **Server**
-  - `crates/tetsu-core/src/routine.rs`: `Routine` and `validate_routine()`, with messages like the ones in `custom.rs`.
-  - `store.rs`: `list_routines`, `put_routine` and `delete_routine`, in both stores. `routes.rs`: the three routes, following the custom-exercise handlers. No infra change: `ANY /api/{proxy+}` already covers them.
-
-  **Client**
-  - Routines sync exactly as custom exercises do. **Move the shared part out rather than copying it:** `core/synced-list.js` (add, remove, mark saved, take the server's list) and `io/synced-list.js` (one request at a time, backoff, refused ids). `custom-exercises.js` in both folders then uses them, and its tests must pass unchanged. `tetsu.settings.v1` keeps its shape.
-  - `core/routines.js`: `buildRoutine`, `routineFrom(workout, { id, name })`, move and remove, `isRoutines`. Starting one uses the existing `repeatFrom`.
-  - `store.js`: `tetsu.routines.v1`.
-  - `core/routes.js`: `#/routine/<id>`, `#/routine/<id>/add` and `#/routine/<id>/add/<exerciseId>`. `needsLogin` treats them like any other screen.
-  - New `ui/routine-form.js`: name, exercises with up, down and remove, **Add exercise**, **Save** and **Delete** (asks first). The unsaved draft lives in `ctx`, not in storage. A reload drops it, and no logged set is ever in it.
-  - `ui/slot.js`: a third slot, so the picker and the exercise form work on a routine without knowing it. It shows the picker a workout-shaped object with empty `sets`, and saves only the exercise ids.
-  - `ui/home.js`: a Routines section under **Start workout**, read from the phone so it never shifts the page by loading late, with **New routine** at the end.
-  - `ui/history-detail.js` and `ui/summary.js`: **Save as routine**.
-  - Starting a routine and **Repeat** share one function, including the question about replacing a workout in progress and fetching stats on a phone that has none.
-
-  *Acceptance:*
-  - Rust: validation at every limit in PLAN. All three routes: every status, idempotent PUT and DELETE, and a second user who can't read, change or delete it. Dynamo item round trip.
-  - Node: the synced list's rules once, run for both kinds of item. Corrupt `tetsu.routines.v1` never touches the active workout or the queue.
-  - Playwright:
-    - Make a routine, start it from Home, and the rows are pre-filled from the last session, in the routine's order.
-    - Home to the first ✓ is two taps.
-    - Save one from a finished workout. Rename it, reorder it, delete it.
-    - Make one offline, reload, go online, and a second browser signed in as the same user has it.
-    - Starting one mid-workout asks first, and Cancel keeps every row and ✓.
-    - A routine that contains a deleted custom exercise still opens and starts.
-
 ### M23: Progress: weekly volume and sets per muscle
 
 - [ ] **A Progress screen shows volume per week and how many sets each muscle got.**
@@ -202,6 +171,7 @@ Every task here also does these, so they aren't repeated below:
 - **M18: Link previews.** Shared links are now `/s/<id>`, which chat apps show as a card: the muscle map, a headline when one was earned, and the muscles in its place when not. New pure crate `tetsu-card`, `preview.rs`, `make card-data`, and two throttled open routes (D41).
 - **M15: Custom exercises.** Make, change and delete your own exercises from the picker, on a tappable body map, offline too. They work like catalog ones everywhere, including shared links and their previews (D42).
 - **M19: Rest timer and a Settings screen.** Ticking a set starts a rest countdown in a bar at the bottom of the workout, with +30 s and Skip, and `#/settings` picks its length or turns it off (D44).
+- **M22: Named routines.** Name a list of exercises, start it from Home in one tap, or save one from a workout: `/api/routines`, `core/` and `io/synced-list.js` shared with custom exercises, `ui/routine-form.js`, and `ui/start-from.js` shared with Repeat (D46).
 
 ---
 

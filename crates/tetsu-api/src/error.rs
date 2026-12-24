@@ -7,7 +7,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde_json::json;
-use tetsu_core::{CustomExerciseError, ValidationError};
+use tetsu_core::{CustomExerciseError, RoutineError, ValidationError};
 
 use crate::store::StoreError;
 
@@ -20,6 +20,8 @@ pub enum ApiError {
     Invalid(#[from] ValidationError),
     #[error(transparent)]
     InvalidExercise(#[from] CustomExerciseError),
+    #[error(transparent)]
+    InvalidRoutine(#[from] RoutineError),
     /// 400 for everything else wrong with the request itself.
     #[error("{0}")]
     BadRequest(String),
@@ -49,6 +51,8 @@ pub enum ApiError {
     TooLarge,
     #[error("That exercise is too large to save (the limit is 256 KB). Shorten its name.")]
     ExerciseTooLarge,
+    #[error("That routine is too large to save (the limit is 256 KB). Shorten its name.")]
+    RoutineTooLarge,
     /// 500. The cause is logged, never sent: it may name AWS internals.
     #[error("Something went wrong on our side. Your workout is safe on this phone; it will retry.")]
     Internal,
@@ -71,12 +75,15 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let status = match self {
             Self::Unauthorized => StatusCode::UNAUTHORIZED,
-            Self::Invalid(_) | Self::InvalidExercise(_) | Self::BadRequest(_) => {
-                StatusCode::BAD_REQUEST
-            }
+            Self::Invalid(_)
+            | Self::InvalidExercise(_)
+            | Self::InvalidRoutine(_)
+            | Self::BadRequest(_) => StatusCode::BAD_REQUEST,
             Self::NotFound | Self::DeadLink => StatusCode::NOT_FOUND,
             Self::Conflict | Self::ShareTaken => StatusCode::CONFLICT,
-            Self::TooLarge | Self::ExerciseTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::TooLarge | Self::ExerciseTooLarge | Self::RoutineTooLarge => {
+                StatusCode::PAYLOAD_TOO_LARGE
+            }
             Self::Internal | Self::SharedUnavailable => StatusCode::INTERNAL_SERVER_ERROR,
         };
         (status, Json(json!({ "error": self.to_string() }))).into_response()
