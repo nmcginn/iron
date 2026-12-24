@@ -3,6 +3,9 @@
 // and an exercise made with no signal is one the server will accept later.
 
 import { REGION_IDS } from "./regions.js";
+import { syncedList } from "./synced-list.js";
+
+export { deleteErrorText } from "./synced-list.js";
 
 /**
  * @typedef {import("./regions.js").Region} Region
@@ -96,69 +99,17 @@ export function mergeCatalog(catalog, custom) {
   return { catalog: merged, byId: new Map(merged.map((e) => [e.id, e])) };
 }
 
-/** @param {CustomExercise} a @param {CustomExercise} b */
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-
-/**
- * @param {Settings} settings
- * @param {CustomExercise} exercise new, or a new version of one already there
- * @returns {Settings}
- */
-export function withExercise(settings, exercise) {
-  const { id } = exercise;
-  return {
-    ...settings,
-    custom_exercises: [...settings.custom_exercises.filter((e) => e.id !== id), exercise],
-    unsaved_exercise_ids: [...settings.unsaved_exercise_ids.filter((u) => u !== id), id],
-  };
-}
-
-/** @param {Settings} settings @param {string} id @returns {Settings} */
-export function withoutExercise(settings, id) {
-  return {
-    ...settings,
-    custom_exercises: settings.custom_exercises.filter((e) => e.id !== id),
-    unsaved_exercise_ids: settings.unsaved_exercise_ids.filter((u) => u !== id),
-  };
-}
-
-/**
- * The server accepted `sent`. If it was changed again while that was on its way, the newer version
- * still has to go.
- * @param {Settings} settings
- * @param {CustomExercise} sent
- * @returns {Settings}
- */
-export function markSaved(settings, sent) {
-  const now = settings.custom_exercises.find((e) => e.id === sent.id);
-  if (now && !same(now, sent)) return settings;
-  return {
-    ...settings,
-    unsaved_exercise_ids: settings.unsaved_exercise_ids.filter((u) => u !== sent.id),
-  };
-}
-
-/**
- * The server's list replaces ours, except for what it hasn't been told yet.
- * @param {Settings} settings
- * @param {readonly CustomExercise[]} fetched
- * @returns {Settings} the same object when nothing changed, so nobody redraws for nothing
- */
-export function withFetched(settings, fetched) {
-  const unsaved = new Set(settings.unsaved_exercise_ids);
-  const next = [
-    ...fetched.filter((e) => !unsaved.has(e.id)),
-    ...settings.custom_exercises.filter((e) => unsaved.has(e.id)),
-  ];
-  const before = new Map(settings.custom_exercises.map((e) => [e.id, e]));
-  const unchanged =
-    next.length === before.size &&
-    next.every((e) => {
-      const old = before.get(e.id);
-      return old !== undefined && same(old, e);
-    });
-  return unchanged ? settings : { ...settings, custom_exercises: next };
-}
+/** How `Settings` is kept in step with the server: core/synced-list.js has the rules. */
+export const exerciseList = syncedList({
+  /** @param {Settings} s @returns {import("./synced-list.js").SyncedList<CustomExercise>} */
+  read: (s) => ({ items: s.custom_exercises, unsavedIds: s.unsaved_exercise_ids }),
+  write: (s, items, unsavedIds) => ({
+    ...s,
+    custom_exercises: items,
+    unsaved_exercise_ids: unsavedIds,
+  }),
+});
+export const { add: withExercise, remove: withoutExercise, markSaved, withFetched } = exerciseList;
 
 /**
  * @param {unknown} value
@@ -184,9 +135,9 @@ function isCustomExercise(value) {
 
 /**
  * @param {unknown} reply a `custom_exercises` or `items` list from the server
- * @returns {CustomExercise[]} the readable ones, each with its fields in our order, which `same`
- *   relies on. A shared page may come from a server older than this app, so a missing list is an
- *   empty one.
+ * @returns {CustomExercise[]} the readable ones, each with its fields in our order, which the
+ *   synced list relies on. A shared page may come from a server older than this app, so a missing
+ *   list is an empty one.
  */
 export function customExercisesFrom(reply) {
   if (!Array.isArray(reply)) return [];
@@ -210,23 +161,4 @@ export function isSettings(value) {
     Array.isArray(s.unsaved_exercise_ids) &&
     s.unsaved_exercise_ids.every((id) => typeof id === "string")
   );
-}
-
-/**
- * Why deleting didn't work, and what to do about it.
- * @param {{kind: string}} error
- * @returns {string}
- */
-export function deleteErrorText(error) {
-  const failed = "Couldn't delete it.";
-  switch (error.kind) {
-    case "offline":
-      return `${failed} You're offline. Try again when you have a signal.`;
-    case "auth":
-      return `${failed} You're signed out. Sign in, then try again.`;
-    case "storage":
-      return `${failed} This phone's storage is full or blocked. Free some space, then try again.`;
-    default:
-      return `${failed} The server had a problem. Try again in a moment.`;
-  }
 }
