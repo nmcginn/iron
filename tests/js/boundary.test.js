@@ -48,6 +48,18 @@ test("core files use no browser, clock or randomness APIs", () => {
   assert.deepEqual(problems, []);
 });
 
+test("no unit is written into a screen: every weight goes through core/format.js", () => {
+  // Settings names both units, because that is where one is chosen.
+  const screens = jsFiles("web/js/ui").filter((file) => !file.endsWith("settings.js"));
+  const hits = screens.flatMap((file) =>
+    readFileSync(file, "utf8")
+      .split("\n")
+      .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && /["'`} ]lb\b/.test(line))
+      .map((line) => `${file}: ${line.trim()}`),
+  );
+  assert.deepEqual(hits, []);
+});
+
 test("scanner flags document in a core file", () => {
   assert.deepEqual(findForbidden("const a = 1;\nconst el = document.body;\n"), [
     { line: 2, api: "document" },

@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { countUpValue, isSummaryView, summaryViewModel } from "../../web/js/core/summary-view.js";
+import {
+  countUpValue,
+  isSummaryView,
+  summaryViewModel as viewIn,
+} from "../../web/js/core/summary-view.js";
+
+/** Most of these tests are about the words, in pounds.
+ * @param {any} s @param {Map<string, {name: string}>} byId @param {{voice?: import("../../web/js/core/summary-view.js").Voice}} [options] */
+const summaryViewModel = (s, byId, options) => viewIn(s, byId, { unit: "lb", ...options });
 
 const catalog = new Map([
   ["0007", { name: "Cable Row" }],
@@ -239,4 +247,55 @@ test("an exercise its owner deleted is called Deleted exercise, everywhere on th
   assert.deepEqual(view.firsts, ["Deleted exercise"]);
   assert.equal(view.records[0]?.label, "Deleted exercise");
   assert.equal(view.perExercise[0]?.name, "Deleted exercise");
+});
+
+test("in kilograms: 100 kg x 10, then 102.5 kg x 10, worked by hand", () => {
+  // Stored as 220.5 lb and 226 lb. The server's sums: 220.5 x 10 = 2,205 and 226 x 10 = 2,260;
+  // Epley 220.5 x 4/3 = 294 and 226 x 4/3 = 301.3.
+  const s = summary({
+    set_count: 1,
+    rep_count: 10,
+    volume_lb: 2260,
+    previous_best_volume_lb: 2205,
+    is_volume_record: true,
+    records: [
+      { exercise_id: "0007", kind: "heaviest", value: 226, previous: 220.5 },
+      { exercise_id: "0007", kind: "e1rm", value: 301.3, previous: 294 },
+      { exercise_id: "0007", kind: "volume", value: 2260, previous: 2205 },
+      { exercise_id: "0042", kind: "reps", value: 13, previous: 12 },
+    ],
+    per_exercise: [
+      { exercise_id: "0007", volume_lb: 2260, top_set: { weight_lb: 226, reps: 10 } },
+      { exercise_id: "0042", volume_lb: 0, top_set: { weight_lb: 0, reps: 13 } },
+    ],
+  });
+  const view = viewIn(s, catalog, { unit: "kg" });
+  assert.equal(view.comparison, "Previous best 1,000 kg"); // 2,205 / 2.20462262 = 1,000.2
+  assert.deepEqual(
+    view.records.map((r) => r.detail),
+    [
+      "Heaviest 102.5 kg (prev 100 kg)",
+      "Est. 1RM 136.7 kg (prev 133.4 kg)",
+      "Volume 1,025 kg (prev 1,000 kg)",
+      "Most reps 13 (prev 12)",
+    ],
+  );
+  assert.deepEqual(
+    view.perExercise.map((e) => [e.volume, e.topSet]),
+    [
+      ["1,025 kg", "102.5 kg × 10"],
+      ["0 kg", "13 reps"],
+    ],
+  );
+  // The number that counts up stays in pounds until it is drawn, and so does the fun fact.
+  assert.equal(view.volumeLb, 2260);
+  assert.equal(view.fun, "about 2 polar bears");
+});
+
+test("the unit changes no verdict: percentages, ties and records come from the pounds", () => {
+  // 2,204 and 2,205 lb both read 1,000 kg, and still aren't a tie.
+  const s = summary({ volume_lb: 2204, previous_best_volume_lb: 2205 });
+  assert.equal(viewIn(s, catalog, { unit: "kg" }).comparison, "99% of your best (1,000 kg)");
+  const tie = summary({ volume_lb: 2205, previous_best_volume_lb: 2205 });
+  assert.equal(viewIn(tie, catalog, { unit: "kg" }).comparison, "Matched your best (1,000 kg)");
 });

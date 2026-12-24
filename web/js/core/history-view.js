@@ -7,6 +7,7 @@ import { count, recordDetail, setText } from "./summary-view.js";
 
 /**
  * @typedef {import("./format.js").DateOptions} DateOptions
+ * @typedef {import("./format.js").Unit} Unit
  * @typedef {import("./summary-view.js").Summary} Summary
  * @typedef {import("./workout.js").Workout} Workout
  * @typedef {{id: string, started_at: string, ended_at: string, exercise_ids: string[],
@@ -36,13 +37,18 @@ export function notesPreview(notes) {
   return `${chars.slice(0, NOTES_PREVIEW_CHARS).join("").trimEnd()}…`;
 }
 
-/** @param {WorkoutListItem} item @param {DateOptions} [when] @returns {HistoryRow} */
-export function historyRowView(item, when) {
+/**
+ * @param {WorkoutListItem} item
+ * @param {Unit} unit
+ * @param {DateOptions} [when]
+ * @returns {HistoryRow}
+ */
+export function historyRowView(item, unit, when) {
   const exercises = count(item.exercise_ids.length, "exercise", "exercises");
   return {
     id: item.id,
     date: formatDay(item.started_at, when),
-    volume: formatVolume(item.volume_lb),
+    volume: formatVolume(item.volume_lb, unit),
     meta: `${durationText(item.started_at, item.ended_at)} · ${exercises}`,
     notes: notesPreview(item.notes),
   };
@@ -53,27 +59,28 @@ export function historyRowView(item, when) {
  * @param {Summary | null} summary null while an edit is still waiting to save: the stored
  *   numbers describe the old sets, so showing them beside the new ones would be wrong
  * @param {Map<string, {name: string}>} catalogById
+ * @param {Unit} unit
  * @param {DateOptions} [when]
  * @returns {WorkoutDetail}
  */
-export function workoutDetailView(workout, summary, catalogById, when) {
+export function workoutDetailView(workout, summary, catalogById, unit, when) {
   const setCount = workout.exercises.reduce((n, e) => n + e.sets.length, 0);
   return {
     date: formatDay(workout.started_at, when),
     time: `${formatTime(workout.started_at, when)} – ${formatTime(workout.ended_at, when)}`,
     duration: durationText(workout.started_at, workout.ended_at),
     sets: count(setCount, "set", "sets"),
-    volume: summary ? formatVolume(summary.volume_lb) : null,
+    volume: summary ? formatVolume(summary.volume_lb, unit) : null,
     isRecord: summary?.is_volume_record ?? false,
     notes: workout.notes,
     exercises: workout.exercises.map((e) => ({
       name: exerciseName(e.exercise_id, catalogById),
-      sets: e.sets.map(setText),
+      sets: e.sets.map((s) => setText(s, unit)),
       badges: [
         ...(summary?.firsts.includes(e.exercise_id) ? ["First time"] : []),
         ...(summary?.records ?? [])
           .filter((hit) => hit.exercise_id === e.exercise_id)
-          .map(recordDetail),
+          .map((hit) => recordDetail(hit, unit)),
       ],
     })),
   };

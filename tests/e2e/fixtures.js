@@ -54,9 +54,13 @@ export async function startWithExercise(page, search, name) {
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 }
 
-/** @param {import("@playwright/test").Page} page @param {number} setNo 1-based */
-export function weightInput(page, setNo) {
-  return page.getByRole("textbox", { name: `Weight in pounds, set ${setNo}` });
+/**
+ * @param {import("@playwright/test").Page} page
+ * @param {number} setNo 1-based
+ * @param {"pounds" | "kilograms"} [unit] what the person chose in Settings
+ */
+export function weightInput(page, setNo, unit = "pounds") {
+  return page.getByRole("textbox", { name: `Weight in ${unit}, set ${setNo}` });
 }
 
 /** @param {import("@playwright/test").Page} page @param {number} setNo 1-based */

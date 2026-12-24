@@ -58,7 +58,7 @@ const summary = {
 };
 
 test("a history row shows the date, duration, exercise count, volume and notes", () => {
-  assert.deepEqual(historyRowView(item, US), {
+  assert.deepEqual(historyRowView(item, "lb", US), {
     id: "w1",
     date: "Fri, Dec 18, 2026",
     volume: "12,340 lb",
@@ -68,17 +68,21 @@ test("a history row shows the date, duration, exercise count, volume and notes",
 });
 
 test("one exercise is singular and a bodyweight-only workout reads 0 lb", () => {
-  const row = historyRowView({ ...item, exercise_ids: ["0033"], volume_lb: 0, notes: "" }, US);
+  const row = historyRowView(
+    { ...item, exercise_ids: ["0033"], volume_lb: 0, notes: "" },
+    "lb",
+    US,
+  );
   assert.equal(row.meta, "1h 02m · 1 exercise");
   assert.equal(row.volume, "0 lb");
   assert.equal(row.notes, "");
 });
 
 test("dates follow the locale and the time zone they are given", () => {
-  assert.match(historyRowView(item, GB).date, /^Fri,? 18 Dec 2026$/);
+  assert.match(historyRowView(item, "lb", GB).date, /^Fri,? 18 Dec 2026$/);
   // 17:00 UTC on the 18th is already the 19th in Tokyo.
   assert.equal(
-    historyRowView(item, { locale: "en-US", timeZone: "Asia/Tokyo" }).date,
+    historyRowView(item, "lb", { locale: "en-US", timeZone: "Asia/Tokyo" }).date,
     "Sat, Dec 19, 2026",
   );
 });
@@ -92,7 +96,7 @@ test("the notes preview is the first 40 characters, and only longer notes get an
 });
 
 test("the detail shows each set, the times, and the stored records as badges", () => {
-  const v = workoutDetailView(workout, summary, catalog, GB);
+  const v = workoutDetailView(workout, summary, catalog, "lb", GB);
   assert.equal(v.time, "17:00 – 18:02");
   assert.equal(v.duration, "1h 02m");
   assert.equal(v.sets, "4 sets");
@@ -109,8 +113,21 @@ test("the detail shows each set, the times, and the stored records as badges", (
   ]);
 });
 
+test("in kilograms, every weight and volume on the history screens is converted", () => {
+  assert.equal(historyRowView(item, "kg", US).volume, "5,597 kg");
+  const v = workoutDetailView(workout, summary, catalog, "kg", GB);
+  assert.equal(v.volume, "602 kg"); // 1,327.6 lb is 602.19
+  assert.deepEqual(v.exercises[0], {
+    name: "Cable Lateral Raise",
+    sets: ["46.4 kg × 12", "45.4 kg × 1"],
+    badges: ["Heaviest 46.4 kg (prev 45.4 kg)", "Volume 602 kg (prev 454 kg)"],
+  });
+  assert.deepEqual(v.exercises[1]?.sets, ["13 reps"]);
+  assert.equal(workoutDetailView(workout, null, catalog, "kg", US).volume, null);
+});
+
 test("an edit still waiting to save shows its sets but claims no volume or records", () => {
-  const v = workoutDetailView(workout, null, catalog, US);
+  const v = workoutDetailView(workout, null, catalog, "lb", US);
   assert.equal(v.volume, null);
   assert.equal(v.isRecord, false);
   assert.equal(v.sets, "4 sets");

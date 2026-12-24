@@ -29,6 +29,7 @@ export function mountHome(root, ctx) {
   const active = ctx.store.loadActive();
   const draft = ctx.store.loadEditing();
   const stats = ctx.store.loadStats();
+  const { unit } = ctx.store.loadPrefs();
   const banner = pendingBanner(ctx);
   const error = h("p", { class: "notice notice-error", role: "alert", hidden: true });
   const confirm = createConfirm();
@@ -98,7 +99,7 @@ export function mountHome(root, ctx) {
     const waiting = new Set(ctx.store.loadPending().map((i) => i.id));
     recent.replaceChildren(
       h("h2", null, "Recent workouts"),
-      ...items.map((item) => historyRow(item, waiting.has(item.id))),
+      ...items.map((item) => historyRow(item, waiting.has(item.id), unit)),
       h("a", { class: "btn btn-secondary btn-block", href: "#/history" }, "All workouts"),
     );
   }

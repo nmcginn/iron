@@ -21,7 +21,8 @@ import { createSummaryBody } from "./summary-body.js";
 export function mountSummary(root, ctx, id) {
   const banner = pendingBanner(ctx);
   const body = h("div", { class: "summary" });
-  const summaryBody = createSummaryBody(ctx);
+  const { unit } = ctx.store.loadPrefs();
+  const summaryBody = createSummaryBody(ctx, unit);
   // Always starts from Share, even if the link is already on: turning it on again is harmless, and
   // the summary usually comes from the save, which doesn't say (PLAN § API).
   const sharePanel = createSharePanel({ api: ctx.api, id });
@@ -33,7 +34,7 @@ export function mountSummary(root, ctx, id) {
 
   /** @param {any} summary the server's Summary */
   function adopt(summary) {
-    view = summaryViewModel(summary, ctx.byId);
+    view = summaryViewModel(summary, ctx.byId, { unit });
     ctx.store.saveSummaryView(id, view);
   }
 

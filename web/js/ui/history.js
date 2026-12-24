@@ -18,6 +18,7 @@ export function mountHistory(root, ctx) {
   const footer = h("div", { class: "history-footer" });
   /** @type {WorkoutListItem[]} */
   let items = [];
+  const { unit } = ctx.store.loadPrefs();
   let cursor = /** @type {string | null} */ (null);
   let unmounted = false;
   let loading = false;
@@ -35,7 +36,7 @@ export function mountHistory(root, ctx) {
 
   function draw() {
     const waiting = new Set(ctx.store.loadPending().map((i) => i.id));
-    list.replaceChildren(...items.map((item) => historyRow(item, waiting.has(item.id))));
+    list.replaceChildren(...items.map((item) => historyRow(item, waiting.has(item.id), unit)));
     observer.disconnect();
     if (cursor !== null) {
       // The button is the way in for a keyboard; scrolling near it does the same.

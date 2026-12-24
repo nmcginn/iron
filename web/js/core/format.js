@@ -1,9 +1,32 @@
-// How numbers are shown (PLAN § Units and numbers). Stored weights are already rounded to
-// 0.1, so display only has to drop a trailing ".0" and group thousands.
+// How numbers are shown (PLAN § Units and numbers). Every weight in the app is pounds, already
+// rounded to 0.1. Kilograms exist only here, on the way to the screen and back from a typed number.
+
+/** @typedef {"lb" | "kg"} Unit what this phone shows and takes weights in */
+
+const LB_PER_KG = 2.20462262;
 
 /** @param {number} n @returns {number} n rounded to 0.1, with -0 turned into 0 */
 function tenth(n) {
   return Math.round(n * 10) / 10 + 0;
+}
+
+/**
+ * @param {number} weightLb
+ * @param {Unit} unit
+ * @returns {number} the number to show, to 0.1
+ */
+export function lbToUnit(weightLb, unit) {
+  return tenth(unit === "kg" ? weightLb / LB_PER_KG : weightLb);
+}
+
+/**
+ * 0.1 lb is less than half of 0.1 kg, so a weight typed in kilograms always shows as typed.
+ * @param {number} value a weight in `unit`
+ * @param {Unit} unit
+ * @returns {number} the pounds to store, to 0.1
+ */
+export function unitToLb(value, unit) {
+  return tenth(unit === "kg" ? value * LB_PER_KG : value);
 }
 
 /** @param {number} n @returns {string} */
@@ -14,14 +37,14 @@ function plain(n) {
   return fraction ? `${sign}${grouped}.${fraction}` : `${sign}${grouped}`;
 }
 
-/** @param {number} weightLb @returns {string} "102.5 lb", "100 lb" */
-export function formatWeight(weightLb) {
-  return `${plain(weightLb)} lb`;
+/** @param {number} weightLb @param {Unit} unit @returns {string} "102.5 lb", "46.5 kg" */
+export function formatWeight(weightLb, unit) {
+  return `${plain(lbToUnit(weightLb, unit))} ${unit}`;
 }
 
-/** @param {number} volumeLb @returns {string} "12,340 lb" */
-export function formatVolume(volumeLb) {
-  return `${plain(volumeLb)} lb`;
+/** @param {number} volumeLb @param {Unit} unit @returns {string} "12,340 lb", or whole kilograms */
+export function formatVolume(volumeLb, unit) {
+  return `${plain(unit === "kg" ? Math.round(volumeLb / LB_PER_KG) : volumeLb)} ${unit}`;
 }
 
 /**
