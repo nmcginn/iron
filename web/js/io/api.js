@@ -120,6 +120,14 @@ export function createApi({
       apiFetch(`/workouts/${encodeURIComponent(workout.id)}`, { method: "PUT", body: workout }),
     /** @param {string} id */
     getWorkout: (id) => apiFetch(`/workouts/${encodeURIComponent(id)}`),
+    /** @param {string} id */
+    deleteWorkout: (id) => apiFetch(`/workouts/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    /**
+     * Newest first.
+     * @param {{limit: number, cursor?: string | null}} page `cursor` is the last reply's `next_cursor`
+     */
+    listWorkouts: ({ limit, cursor }) =>
+      apiFetch(`/workouts?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`),
   };
 }
 

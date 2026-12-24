@@ -1,9 +1,15 @@
 // Home. Start goes straight to the picker, so Home → first ✓ is Start, pick, ✓.
+// The recent workouts arrive after everything else and below it, so Start never moves.
 
+import { formatDay } from "../core/format.js";
+import { editPath } from "../core/routes.js";
 import { uuidv7 } from "../core/uuid7.js";
 import { newWorkout } from "../core/workout.js";
 import { btn, h } from "./dom.js";
+import { historyRow, loadFailed } from "./history-row.js";
 import { pendingBanner } from "./pending.js";
+
+const RECENT = 3;
 
 /**
  * @param {HTMLElement} root
@@ -11,7 +17,9 @@ import { pendingBanner } from "./pending.js";
  * @returns {() => void} unmount
  */
 export function mountHome(root, ctx) {
+  ctx.historyPlace = null; // opening History from here starts at the top
   const active = ctx.store.loadActive();
+  const draft = ctx.store.loadEditing();
   const stats = ctx.store.loadStats();
   const banner = pendingBanner(ctx);
   const error = h("p", { class: "notice notice-error", role: "alert", hidden: true });
@@ -28,13 +36,47 @@ export function mountHome(root, ctx) {
     ctx.navigate("/workout/add");
   }
 
+  let unmounted = false;
+  const recent = h("section", { class: "history" });
+  async function loadRecent() {
+    const res = await ctx.api.listWorkouts({ limit: RECENT });
+    if (unmounted) return;
+    if (!res.ok) {
+      recent.replaceChildren(
+        h("h2", null, "Recent workouts"),
+        loadFailed(res.error, () => void loadRecent()),
+      );
+      return;
+    }
+    /** @type {import("../core/history-view.js").WorkoutListItem[]} */
+    const items = res.value.items;
+    if (items.length === 0) return recent.replaceChildren();
+    const waiting = new Set(ctx.store.loadPending().map((i) => i.id));
+    recent.replaceChildren(
+      h("h2", null, "Recent workouts"),
+      ...items.map((item) => historyRow(item, waiting.has(item.id))),
+      h("a", { class: "btn btn-secondary btn-block", href: "#/history" }, "All workouts"),
+    );
+  }
+
   root.replaceChildren(
     h("h1", null, "鉄 Tetsu"),
     banner.el,
+    ...(draft?.changed
+      ? [
+          h(
+            "div",
+            { class: "notice" },
+            h("p", null, `Your changes to ${formatDay(draft.started_at)} aren't saved yet.`),
+            h("a", { class: "btn", href: `#${editPath(draft.id)}` }, "Continue editing"),
+          ),
+        ]
+      : []),
     error,
     active
       ? h("a", { class: "btn btn-primary btn-big", href: "#/workout" }, "Resume workout")
       : btn("btn-primary btn-big", "Start workout", start),
+    h("a", { class: "btn btn-secondary btn-block", href: "#/history" }, "Repeat a past workout"),
   );
   if (stats?.workouts) {
     root.append(
@@ -45,9 +87,16 @@ export function mountHome(root, ctx) {
       ),
     );
   }
+  root.append(recent);
+  void loadRecent();
+  const offSaved = ctx.sync.onSaved(() => void loadRecent());
   if (ctx.auth.mode === "cognito" && ctx.auth.isSignedIn()) {
     // Signing out leaves the workout and the save queue alone: only the tokens go.
     root.append(btn("btn-quiet", "Sign out", () => ctx.auth.signOut()));
   }
-  return banner.destroy;
+  return () => {
+    unmounted = true;
+    offSaved();
+    banner.destroy();
+  };
 }

@@ -13,6 +13,9 @@
  * @typedef {{id: string, started_at: string, notes: string, exercises: ActiveExercise[]}} ActiveWorkout
  * @typedef {{exercise_id: string, sets: SetValues[]}} FinishedExercise
  * @typedef {{id: string, started_at: string, ended_at: string, notes: string, exercises: FinishedExercise[]}} Workout
+ * @typedef {ActiveWorkout & {ended_at: string, changed: boolean}} EditDraft
+ *   A past workout being edited. It keeps its `ended_at`, and `changed` says whether there is
+ *   anything to lose, so opening an edit and leaving again never nags.
  * @typedef {{exercises?: Record<string, {last_sets?: SetValues[]}>}} StatsLike what pre-fill reads from GET /api/stats
  */
 
@@ -212,6 +215,19 @@ export function setNotes(w, notes) {
   return { ...w, notes: Array.from(notes).slice(0, MAX_NOTES_CHARS).join("") };
 }
 
+/** @param {ActiveWorkout} w @returns {FinishedExercise[]} what is worth saving (PLAN: Finish) */
+function keptExercises(w) {
+  /** @type {FinishedExercise[]} */
+  const exercises = [];
+  for (const ex of w.exercises) {
+    const sets = ex.sets
+      .filter((s) => s.done && s.reps >= 1)
+      .map((s) => ({ weight_lb: s.weight_lb, reps: s.reps }));
+    if (sets.length > 0) exercises.push({ exercise_id: ex.exercise_id, sets });
+  }
+  return exercises;
+}
+
 /**
  * Keeps only checked sets with at least one rep, drops exercises left with none, and stamps
  * `ended_at`. `empty` means there is nothing worth saving, so the UI offers to discard.
@@ -222,14 +238,7 @@ export function setNotes(w, notes) {
  * @returns {{ok: true, workout: Workout} | {ok: false, reason: "empty"}}
  */
 export function finish(w, now) {
-  /** @type {FinishedExercise[]} */
-  const exercises = [];
-  for (const ex of w.exercises) {
-    const sets = ex.sets
-      .filter((s) => s.done && s.reps >= 1)
-      .map((s) => ({ weight_lb: s.weight_lb, reps: s.reps }));
-    if (sets.length > 0) exercises.push({ exercise_id: ex.exercise_id, sets });
-  }
+  const exercises = keptExercises(w);
   if (exercises.length === 0) return { ok: false, reason: "empty" };
   const startedMs = Date.parse(w.started_at);
   // A clock that moved backwards must not make ended_at precede started_at.
@@ -262,6 +271,37 @@ export function repeatFrom(pastWorkout, { id, now }, stats) {
 }
 
 /**
+ * Opens a past workout for editing. Every set starts checked, because every one was done.
+ * @param {Workout} workout
+ * @returns {EditDraft}
+ */
+export function editFrom(workout) {
+  return {
+    id: workout.id,
+    started_at: workout.started_at,
+    ended_at: workout.ended_at,
+    notes: workout.notes,
+    exercises: workout.exercises.map((e) => ({
+      exercise_id: e.exercise_id,
+      sets: e.sets.map((s) => ({ weight_lb: s.weight_lb, reps: s.reps, done: true })),
+    })),
+    changed: false,
+  };
+}
+
+/**
+ * Like `finish`, but the workout keeps the times it already had.
+ * @param {EditDraft} draft
+ * @returns {{ok: true, workout: Workout} | {ok: false, reason: "empty"}}
+ */
+export function finishEdit(draft) {
+  const exercises = keptExercises(draft);
+  if (exercises.length === 0) return { ok: false, reason: "empty" };
+  const { id, started_at, ended_at, notes } = draft;
+  return { ok: true, workout: { id, started_at, ended_at, notes, exercises } };
+}
+
+/**
  * Is this parsed JSON usable as an in-progress workout? `io/store.js` checks it on load, so a
  * truncated or hand-edited blob is set aside instead of crashing the workout screen.
  * @param {unknown} value
@@ -288,5 +328,19 @@ export function isActiveWorkout(value) {
             typeof s.done === "boolean",
         ),
     )
+  );
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is EditDraft}
+ */
+export function isEditDraft(value) {
+  if (!isActiveWorkout(value)) return false;
+  const draft = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (value));
+  return (
+    typeof draft.ended_at === "string" &&
+    typeof draft.changed === "boolean" &&
+    Number.isFinite(Date.parse(value.started_at))
   );
 }

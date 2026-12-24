@@ -1,12 +1,12 @@
-// The active workout. Every change goes core action → `store.saveActive` → paint, so the
+// The workout screen, for the workout in progress and for editing a past one (ui/slot.js says
+// which). Every change goes core action → storage → paint, so the
 // screen is never ahead of the disk (CLAUDE.md priority 1). *Value* changes (weight, reps, ✓)
 // repaint the existing inputs in place, so a tap on ✓ is never lost to a re-render and a
 // half-typed number isn't clobbered. *Structure* changes (add/remove/move) rebuild the cards.
 
-import { formatClock } from "../core/format.js";
+import { formatClock, formatDay } from "../core/format.js";
 import {
   addSet,
-  finish,
   moveExercise,
   removeExercise,
   removeSet,
@@ -18,6 +18,7 @@ import {
 } from "../core/workout.js";
 import { muscleLoad } from "../core/muscles.js";
 import { createBodyMapPanel } from "./bodymap.js";
+import { createConfirm } from "./confirm.js";
 import { btn, h } from "./dom.js";
 
 /** @typedef {import("../core/workout.js").ActiveWorkout} ActiveWorkout */
@@ -25,12 +26,13 @@ import { btn, h } from "./dom.js";
 /**
  * @param {HTMLElement} root
  * @param {import("../main.js").Ctx} ctx
+ * @param {import("./slot.js").Slot} slot
  * @returns {() => void} unmount
  */
-export function mountWorkout(root, ctx) {
-  let w = ctx.store.loadActive();
+export function mountWorkout(root, ctx, slot) {
+  let w = slot.load();
   if (!w) {
-    ctx.navigate("/");
+    ctx.navigate(slot.exitPath);
     return () => {};
   }
 
@@ -39,7 +41,7 @@ export function mountWorkout(root, ctx) {
   const cards = h("div", { class: "cards" });
   const map = createBodyMapPanel();
   const error = h("p", { class: "notice notice-error", role: "alert", hidden: true });
-  const panel = h("section", { class: "notice", role: "alertdialog", hidden: true });
+  const confirm = createConfirm();
   const timer = h("span", { class: "timer", "aria-label": "Time since you started" });
   const notes = h("textarea", {
     rows: 2,
@@ -62,7 +64,7 @@ export function mountWorkout(root, ctx) {
   function commit(next, kind) {
     if (!w || next === w) return;
     // Disk first. If it fails the workout carries on in memory, with a warning.
-    const saved = ctx.store.saveActive(next);
+    const saved = slot.save(next);
     w = next;
     showError(saved.ok ? null : saved.error.message);
     if (kind === "structure") buildCards();
@@ -257,56 +259,75 @@ export function mountWorkout(root, ctx) {
     }
   }
 
-  /** @param {"empty" | "discard"} kind */
-  function showPanel(kind) {
-    const discard = btn("btn-danger", "Discard workout", () => {
-      ctx.store.clearActive();
-      ctx.navigate("/");
+  function discard() {
+    slot.clear();
+    ctx.navigate(slot.exitPath);
+  }
+
+  /** @param {string} question */
+  function askDiscard(question) {
+    confirm.ask({
+      question,
+      yes: slot.editing ? "Discard changes" : "Discard workout",
+      no: slot.editing ? "Keep editing" : "Keep logging",
+      onYes: discard,
     });
-    const keep = btn("btn-secondary", "Keep logging", () => {
-      panel.hidden = true;
-    });
-    panel.replaceChildren(
-      h(
-        "p",
-        null,
-        kind === "empty"
-          ? "Nothing to save. Tick ✓ on at least one set with reps first, or discard this workout."
-          : "Discard this workout? Every set you logged will be deleted from this phone.",
-      ),
-      h("div", { class: "row" }, discard, keep),
+  }
+
+  function onDiscard() {
+    if (!slot.hasChanges()) return discard();
+    askDiscard(
+      slot.editing
+        ? "Discard your changes? The workout stays as it was saved."
+        : "Discard this workout? Every set you logged will be deleted from this phone.",
     );
-    panel.hidden = false;
-    panel.scrollIntoView({ block: "center" });
   }
 
   function onFinish() {
     if (!w) return;
-    const result = finish(w, ctx.now());
-    if (!result.ok) return showPanel("empty");
-    // Queue first, clear the active slot second (store.finishToPending), then start a save.
-    const queued = ctx.store.finishToPending(result.workout);
+    const result = slot.finish(w);
+    if (!result.ok) {
+      return askDiscard(
+        slot.editing
+          ? "Nothing to save. Tick ✓ on at least one set with reps, or discard your changes. To remove the whole workout, delete it from its page."
+          : "Nothing to save. Tick ✓ on at least one set with reps first, or discard this workout.",
+      );
+    }
+    // Queue first, clear the slot second (io/store.js), then start a save.
+    const queued = slot.queue(result.workout);
     if (!queued.ok) return showError(queued.error.message);
     void ctx.sync.drain();
-    ctx.navigate(`/summary/${result.workout.id}`);
+    ctx.navigate(slot.donePath(result.workout.id));
   }
 
-  const tick = () => {
-    if (w) timer.textContent = formatClock((ctx.now() - Date.parse(w.started_at)) / 1000);
-  };
-  tick();
-  const interval = setInterval(tick, 1000);
+  /** @type {ReturnType<typeof setInterval> | undefined} */
+  let interval;
+  if (!slot.editing) {
+    const tick = () => {
+      if (w) timer.textContent = formatClock((ctx.now() - Date.parse(w.started_at)) / 1000);
+    };
+    tick();
+    interval = setInterval(tick, 1000);
+  }
 
   root.replaceChildren(
-    h("header", { class: "bar" }, h("h1", null, "Workout"), timer),
+    h(
+      "header",
+      { class: "bar" },
+      h("h1", null, slot.editing ? "Edit workout" : "Workout"),
+      ...(slot.editing ? [] : [timer]),
+    ),
+    ...(slot.editing
+      ? [h("p", { class: "dim" }, `${formatDay(w.started_at)}. Only sets ticked ✓ are saved.`)]
+      : []),
     error,
     map.el,
     cards,
-    h("a", { class: "btn btn-secondary btn-block", href: "#/workout/add" }, "Add exercise"),
+    h("a", { class: "btn btn-secondary btn-block", href: `#${slot.pickerPath}` }, "Add exercise"),
     h("label", { class: "notes" }, h("span", { class: "dim" }, "Notes"), notes),
-    btn("btn-primary btn-big", "Finish", onFinish),
-    btn("btn-quiet", "Discard workout", () => showPanel("discard")),
-    panel,
+    btn("btn-primary btn-big", slot.editing ? "Save" : "Finish", onFinish),
+    btn("btn-quiet", slot.editing ? "Discard changes" : "Discard workout", onDiscard),
+    confirm.el,
   );
   notes.value = w.notes;
   buildCards();

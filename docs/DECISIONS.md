@@ -248,3 +248,13 @@ The first pass and the full deploy both succeeded on 2026-12-23, and the maintai
 - **The public run logs were searched after the deploy:** no AWS account id in any ARN or bucket name, and no email address.
 - **`AUTO_DEPLOY` is on.** Merging to `master` now changes the live site for real users, so "never leave `master` broken" means production.
 - **Not yet reported:** that a second workout compares against the first, and that a set logged offline on the real site survives a reload. Both have e2e tests against the local server.
+
+### 36. History details (M13)
+
+- **An edit has its own storage key, `tetsu.editing.v1`,** not the active slot, so fixing last week's typo mid-workout cannot touch the sets being logged. The workout screen and picker take a `Slot` (`ui/slot.js`) and don't know which one they are changing. One edit at a time. Every change is on disk before the repaint, as for the active workout.
+- **A draft counts only once something changed.** Its `changed` flag stops an edit that was opened and left from nagging. A changed one is offered on Home ("Continue editing"), and editing a different workout asks before dropping it.
+- **The ✓ still decides what is saved while editing.** Sets start checked, and a set added during an edit starts unchecked like any other. The screen says so, since a set that isn't ticked is dropped.
+- **The save queue compares contents, not only ids.** `sync` used to drop the queue entry by id after a 2xx, so an edit made while an older copy of the same workout was on its way was lost. An entry now leaves the queue only if it still holds exactly what was sent.
+- **While an edit waits to save,** the detail screen shows the queued sets with no volume or records (the stored ones describe the old sets), and Delete is unavailable, because a delete could overtake the save and the save would bring the workout back. A refused (4xx) edit is never re-sent, so that one can be deleted.
+- **Going back to the list restores your place,** by fetching again as many rows as were loaded. Opening it from Home starts at the top.
+- **Dates use the phone's locale and time zone** through `Intl`; core takes both as options so tests pin them.

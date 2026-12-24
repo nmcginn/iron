@@ -11,19 +11,22 @@
 // migration function in core.
 
 import { isSummaryView } from "../core/summary-view.js";
-import { isActiveWorkout } from "../core/workout.js";
+import { isActiveWorkout, isEditDraft } from "../core/workout.js";
 
 export const KEYS = {
   active: "tetsu.active.v1",
+  editing: "tetsu.editing.v1", // changes to a past workout that haven't been saved yet
   pending: "tetsu.pending.v1",
   stats: "tetsu.stats.v1",
   summary: "tetsu.summary.v1", // sessionStorage: the last summary shown, so a reload needs no network
   activeCorrupt: "tetsu.active-corrupt.v1",
+  editingCorrupt: "tetsu.editing-corrupt.v1",
   pendingCorrupt: "tetsu.pending-corrupt.v1",
 };
 
 /**
  * @typedef {import("../core/workout.js").ActiveWorkout} ActiveWorkout
+ * @typedef {import("../core/workout.js").EditDraft} EditDraft
  * @typedef {import("../core/workout.js").Workout} Workout
  * @typedef {{status: number, message: string}} PendingFailure
  * @typedef {{id: string, workout: Workout, failed?: PendingFailure | null}} PendingItem
@@ -55,6 +58,17 @@ function isPendingItem(value) {
     item.workout.id === item.id &&
     Array.isArray(item.workout.exercises)
   );
+}
+
+/**
+ * @param {PendingItem} item
+ * @param {string} id
+ * @param {Workout} [sent]
+ * @returns {boolean} is this the entry for `id`, still holding `sent` (when given)?
+ */
+function holds(item, id, sent) {
+  if (item.id !== id) return false;
+  return sent === undefined || JSON.stringify(item.workout) === JSON.stringify(sent);
 }
 
 /**
@@ -164,6 +178,25 @@ export function createStore(storage, log = console, session = null) {
       return remove(KEYS.active);
     },
 
+    /** @returns {EditDraft | null} the past workout being edited, or null */
+    loadEditing() {
+      return (
+        /** @type {EditDraft | undefined} */ (
+          read(KEYS.editing, isEditDraft, KEYS.editingCorrupt)
+        ) ?? null
+      );
+    },
+
+    /** @param {EditDraft} draft @returns {WriteResult} call this before re-rendering */
+    saveEditing(draft) {
+      return write(KEYS.editing, draft);
+    },
+
+    /** @returns {WriteResult} */
+    clearEditing() {
+      return remove(KEYS.editing);
+    },
+
     loadPending,
 
     /**
@@ -180,22 +213,29 @@ export function createStore(storage, log = console, session = null) {
     /**
      * @param {string} id
      * @param {Partial<Pick<PendingItem, "failed">>} patch
+     * @param {Workout} [sent] only patch the entry if it still holds exactly this workout
      * @returns {WriteResult}
      */
-    markPending(id, patch) {
+    markPending(id, patch, sent) {
       const items = loadPending();
-      if (!items.some((item) => item.id === id)) return { ok: true };
+      if (!items.some((item) => holds(item, id, sent))) return { ok: true };
       return write(
         KEYS.pending,
-        items.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+        items.map((item) => (holds(item, id, sent) ? { ...item, ...patch } : item)),
       );
     },
 
-    /** Call only after the server returned 2xx for this workout. @param {string} id @returns {WriteResult} */
-    removePending(id) {
+    /**
+     * Call only after the server returned 2xx for this workout.
+     * @param {string} id
+     * @param {Workout} [sent] the copy the server accepted. If the person edited the workout
+     *   again while it was on its way, the queue holds newer sets, and those must stay.
+     * @returns {WriteResult}
+     */
+    removePending(id, sent) {
       return write(
         KEYS.pending,
-        loadPending().filter((item) => item.id !== id),
+        loadPending().filter((item) => !holds(item, id, sent)),
       );
     },
 
@@ -209,6 +249,16 @@ export function createStore(storage, log = console, session = null) {
     finishToPending(workout) {
       const queued = api.enqueuePending(workout);
       return queued.ok ? api.clearActive() : queued;
+    },
+
+    /**
+     * Save an edit: queued first, draft cleared second, for the same reason as `finishToPending`.
+     * @param {Workout} workout
+     * @returns {WriteResult}
+     */
+    editToPending(workout) {
+      const queued = api.enqueuePending(workout);
+      return queued.ok ? api.clearEditing() : queued;
     },
 
     /** @returns {CachedStats | null} the last GET /api/stats response */

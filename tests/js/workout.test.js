@@ -15,6 +15,9 @@ import {
   setWeight,
   toggleDone,
   weightStep,
+  editFrom,
+  finishEdit,
+  isEditDraft,
 } from "../../web/js/core/workout.js";
 
 const T0 = Date.UTC(2026, 11, 18, 17, 0, 0);
@@ -410,5 +413,74 @@ test("isActiveWorkout accepts what the actions produce and rejects broken shapes
     { ...good, id: 7 },
   ]) {
     assert.equal(isActiveWorkout(bad), false, JSON.stringify(bad));
+  }
+});
+
+const PAST = {
+  id: "past",
+  started_at: "2026-12-10T17:00:00Z",
+  ended_at: "2026-12-10T18:00:00Z",
+  notes: "ok",
+  exercises: [
+    {
+      exercise_id: "0007",
+      sets: [
+        { weight_lb: 100, reps: 10 },
+        { weight_lb: 100, reps: 8 },
+      ],
+    },
+    { exercise_id: "0033", sets: [{ weight_lb: 0, reps: 13 }] },
+  ],
+};
+
+test("editing a past workout starts with every set checked and nothing changed", () => {
+  const draft = editFrom(PAST);
+  assert.ok(draft.exercises.every((e) => e.sets.every((s) => s.done)));
+  assert.equal(draft.changed, false);
+  assert.ok(isEditDraft(draft));
+});
+
+test("saving an unedited edit gives back exactly the workout it came from", () => {
+  assert.deepEqual(finishEdit(editFrom(PAST)), { ok: true, workout: PAST });
+});
+
+test("an edit keeps the id and both times, and the workout actions work on it", () => {
+  const draft = /** @type {import("../../web/js/core/workout.js").EditDraft} */ (
+    setWeight(editFrom(PAST), 0, 0, 105)
+  );
+  const result = finishEdit(draft);
+  assert.ok(result.ok);
+  assert.equal(result.workout.id, PAST.id);
+  assert.equal(result.workout.started_at, PAST.started_at);
+  assert.equal(result.workout.ended_at, PAST.ended_at);
+  // Set 2 was checked, so it does not follow set 1 (D12).
+  assert.deepEqual(result.workout.exercises[0]?.sets, [
+    { weight_lb: 105, reps: 10 },
+    { weight_lb: 100, reps: 8 },
+  ]);
+});
+
+test("un-ticking every set of an edit leaves nothing to save", () => {
+  let draft = editFrom({ ...PAST, exercises: PAST.exercises.slice(1) });
+  draft = /** @type {typeof draft} */ (toggleDone(draft, 0, 0));
+  assert.deepEqual(finishEdit(draft), { ok: false, reason: "empty" });
+});
+
+test("opening an edit never changes the workout it was opened from", () => {
+  const before = JSON.stringify(PAST);
+  toggleDone(setWeight(editFrom(PAST), 0, 0, 500), 0, 1);
+  assert.equal(JSON.stringify(PAST), before);
+});
+
+test("a draft with missing fields or an unreadable date is not usable", () => {
+  const draft = editFrom(PAST);
+  for (const bad of [
+    null,
+    { ...draft, ended_at: undefined },
+    { ...draft, changed: undefined },
+    { ...draft, started_at: "yesterday" },
+    { ...draft, exercises: [{}] },
+  ]) {
+    assert.equal(isEditDraft(bad), false);
   }
 });

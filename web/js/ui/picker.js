@@ -24,12 +24,13 @@ const REGION_LABEL = new Map(REGIONS.map((r) => [r.id, r.label]));
 /**
  * @param {HTMLElement} root
  * @param {import("../main.js").Ctx} ctx
+ * @param {import("./slot.js").Slot} slot
  * @returns {() => void} unmount
  */
-export function mountPicker(root, ctx) {
-  const active = ctx.store.loadActive();
+export function mountPicker(root, ctx, slot) {
+  const active = slot.load();
   if (!active) {
-    ctx.navigate("/");
+    ctx.navigate(slot.exitPath);
     return () => {};
   }
   const initial = active;
@@ -98,20 +99,20 @@ export function mountPicker(root, ctx) {
 
   /** @param {string} id */
   function pick(id) {
-    const w = ctx.store.loadActive();
-    if (!w) return ctx.navigate("/");
+    const w = slot.load();
+    if (!w) return ctx.navigate(slot.exitPath);
     const next = addExercise(w, id, ctx.store.loadStats());
     if (next === w && !w.exercises.some((e) => e.exercise_id === id)) {
       return warn("A workout can have up to 30 exercises. Finish this one, then start another.");
     }
     if (next !== w) {
-      const saved = ctx.store.saveActive(next);
+      const saved = slot.save(next);
       if (!saved.ok) {
         return warn(saved.error.message);
       }
     }
     ctx.scrollTo = id;
-    ctx.navigate("/workout");
+    ctx.navigate(slot.path);
   }
 
   /** @param {import("../io/catalog.js").Exercise} e */
@@ -147,9 +148,7 @@ export function mountPicker(root, ctx) {
   function draw() {
     // A redraw removes the result under the pointer without a pointerleave.
     clearPreview();
-    const inWorkout = new Set(
-      (ctx.store.loadActive() ?? initial).exercises.map((e) => e.exercise_id),
-    );
+    const inWorkout = new Set((slot.load() ?? initial).exercises.map((e) => e.exercise_id));
     const { recent, results } = searchExercises(ctx.catalog, query, { equipment, stats });
     list.replaceChildren();
     if (recent.length > 0) {
@@ -186,7 +185,7 @@ export function mountPicker(root, ctx) {
       "header",
       { class: "bar" },
       h("h1", null, "Add exercise"),
-      h("a", { class: "btn btn-secondary", href: "#/workout" }, "Back"),
+      h("a", { class: "btn btn-secondary", href: `#${slot.path}` }, "Back"),
     ),
     map.el,
     search,

@@ -48,6 +48,9 @@ test("the picker shows the workout's muscles and previews the one under the poin
   await startWithExercise(page, "dumbbell bench press", "Dumbbell Bench Press");
   await page.getByRole("link", { name: "Add exercise" }).click();
   await expect(page.locator("[data-region=chest].is-primary").first()).toBeVisible();
+  // The click above left the pointer where a result may now be, and that result is rightly
+  // previewed. Move it away, so this checks the map with nothing under the pointer.
+  await page.mouse.move(0, 0);
   await expect(page.locator(".is-preview")).toHaveCount(0);
 
   await page.getByRole("searchbox", { name: "Search exercises" }).fill("barbell full squat");

@@ -40,10 +40,13 @@ function setup(putStatuses) {
   const store = createStore(memoryStorage(), { warn() {} }, memoryStorage());
   /** @type {string[]} */
   const puts = [];
+  /** @type {any[]} */
+  const sent = [];
   let statsCalls = 0;
   const api = /** @type {any} */ ({
     putWorkout: async (/** @type {{id: string}} */ w) => {
       puts.push(w.id);
+      sent.push(w);
       const status = putStatuses[Math.min(puts.length - 1, putStatuses.length - 1)] ?? null;
       return reply(status, { summary: { workout_id: w.id, volume_lb: 250 } });
     },
@@ -63,7 +66,7 @@ function setup(putStatuses) {
     setTimer: (fn, ms) => timers.push({ fn, ms }),
     clearTimer: () => {},
   });
-  return { store, sync, puts, timers, statsCalls: () => statsCalls };
+  return { store, sync, puts, sent, timers, statsCalls: () => statsCalls };
 }
 
 test("a 2xx removes the workout from the queue and keeps the server's summary", async () => {
@@ -205,4 +208,35 @@ test("a successful save forgets the cached summary view of that workout, so an e
   assert.equal(store.loadSummaryView("a"), null);
   store.saveSummaryView("other", stale);
   assert.equal(store.loadSummaryView("other")?.headline, "old");
+});
+
+for (const [status, what] of /** @type {[number, string][]} */ ([
+  [200, "saved"],
+  [400, "refused"],
+])) {
+  test(`an edit queued while an older copy of the same workout is being ${what} is still sent`, async () => {
+    const { store, sync, sent, puts } = setup([status, 200]);
+    store.enqueuePending(workout("a"));
+    const first = sync.drain(); // the old copy is now on its way to the server
+    store.enqueuePending({ ...workout("a"), notes: "edited" });
+    await first;
+    assert.deepEqual(puts, ["a", "a"]);
+    assert.equal(sent[1]?.notes, "edited");
+    assert.deepEqual(store.loadPending(), []);
+  });
+}
+
+test("onSaved hears about each workout the server accepted, after it has left the queue", async () => {
+  const { store, sync } = setup([400, 200]);
+  /** @type {[string, number][]} */
+  const heard = [];
+  const off = sync.onSaved((id) => heard.push([id, store.loadPending().length]));
+  store.enqueuePending(workout("bad"));
+  store.enqueuePending(workout("good"));
+  await sync.drain();
+  assert.deepEqual(heard, [["good", 1]], "only the refused one is left in the queue");
+  off();
+  store.enqueuePending(workout("later"));
+  await sync.drain();
+  assert.equal(heard.length, 1);
 });

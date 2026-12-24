@@ -14,8 +14,8 @@ If a task is larger than one PR, land the smallest **complete** slice: one the m
 
 Update this at the end of every session.
 
-- Current: M0 to M12 are done. With `make run` a person can start a workout, pick exercises (a front and back muscle map lights up as they are added), log sets, finish and see a summary with records, a comparison to their best and a fun equivalent, with local-first saving and retry. Tetsu is deployed on AWS since 2026-12-23 (D35): the backend (`tetsu-lambda` on DynamoDB, `tetsu-presignup`), Google sign-in through Cognito with the invite-only refusal, and hosting all work on the real site. Every merge to `master` that passes CI now deploys (`AUTO_DEPLOY` is on), so `master` is production. Not yet: history.
-- Next up: M13. M14 and M15 are unblocked too.
+- Current: M0 to M13 are done. With `make run` a person can start a workout, pick exercises (a front and back muscle map lights up as they are added), log sets, finish and see a summary with records, a comparison to their best and a fun equivalent, with local-first saving and retry. Past workouts can be listed, viewed, edited, deleted and repeated. Tetsu is deployed on AWS since 2026-12-23 (D35): the backend (`tetsu-lambda` on DynamoDB, `tetsu-presignup`), Google sign-in through Cognito with the invite-only refusal, and hosting all work on the real site. Every merge to `master` that passes CI now deploys (`AUTO_DEPLOY` is on), so `master` is production. Not yet: installing it and opening it offline (M14), custom exercises (M15).
+- Next up: M14. M15 is unblocked too.
 - Open PRs waiting on review: none from the loop.
 - Maintainer to-dos. None of these block the loop:
   - Confirm the two smoke-test items not yet reported (`docs/DEPLOY.md` step 7): a second workout's summary compares against the first, and a set logged with the network off survives a reload.
@@ -30,30 +30,6 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 ---
 
 ## Open
-
-### M13: History
-
-- [ ] **Past workouts can be listed, viewed, edited, deleted, and repeated.**
-  *Needs:* M7 (done).
-
-  **Screens:**
-  - `#/history`: infinite list via `next_cursor`, 20 per page, showing date, duration, exercise count, volume and the first 40 chars of the notes.
-  - `#/history/<id>`: detail with exercises, sets and stored summary badges, plus **Edit**, **Delete** (confirm) and **Repeat**.
-  - Home shows the last 3 workouts.
-
-  **Editing** loads the workout into the same workout UI in an "editing" mode:
-  - All sets start checked.
-  - `started_at`, `ended_at` and the id are preserved.
-  - **Save** PUTs through the same pending queue.
-
-  **Repeat** uses `repeatFrom` (M4). If an active workout already exists, ask "Replace your in-progress workout?" first.
-
-  *Acceptance:*
-  - Playwright: create 25 workouts via the API in a fixture, scroll loads page 2, open one, edit a weight, save. The list shows the new volume, and stats reflect it: the next pre-fill uses the edited value if it was the latest.
-  - Playwright: delete with confirm removes the workout from the list, and records recalculate (asserted via `GET /api/stats`).
-  - Playwright: repeat starts a workout with the same exercises in order. With an active workout present, the replace prompt appears and **Cancel** keeps it intact.
-  - Dates are formatted with `Intl.DateTimeFormat` in the device locale (tested with a fixed locale in core).
-  - `make check` passes.
 
 ### M14: Installable, offline PWA
 
@@ -114,6 +90,7 @@ Questions the loop could not answer without guessing at behaviour, architecture 
 - **M11: Browser sign-in.** `core/pkce.js` and `core/tokens.js`, `io/auth.js` (callback, refresh, sign out), a 401 gets one refresh then sign-in with the queue kept, `#/login`, and a workout in progress is never bounced (D32).
 
 - **M12: Deploy workflow and runbook.** `.github/workflows/deploy.yml` (CI-gated on `master`, `first_pass` for the first apply, generated `web/config.js`, S3 sync, invalidation), `docs/DEPLOY.md`, and `tools/write-config*.mjs`, with tests tying the workflow, runbook and `.tf` names together (D33).
+- **M13: History.** `#/history` (paged on scroll), `#/history/<id>` with Edit, Delete and Repeat, the last 3 workouts on Home, edits in their own storage slot, `core/routes.js`, `core/history-view.js`, and a queue fix so an edit made during a save is never dropped (D36).
 
 ---
 

@@ -36,6 +36,7 @@ The maintainer and one or two friends, in a home gym, holding a phone in one han
 | `#/summary/<id>` | End-of-workout summary. Shows "Saving…" until the server responds. |
 | `#/history` | Paginated list of past workouts. |
 | `#/history/<id>` | Workout detail with **Edit**, **Delete** and **Repeat**. |
+| `#/history/<id>/edit` | The workout screen, editing that past workout. `…/edit/add` is its exercise picker. |
 | `#/login` | Sign-in landing page (Cognito managed login with Google). |
 
 ### Workout behaviour
@@ -63,6 +64,7 @@ The maintainer and one or two friends, in a home gym, holding a phone in one han
 
 - `localStorage` keys are all versioned. Each is JSON:
   - `tetsu.active.v1`: in-progress workout or absent.
+  - `tetsu.editing.v1`: unsaved changes to one past workout, or absent (D36).
   - `tetsu.pending.v1`: array of finished workouts waiting for a successful save.
   - `tetsu.stats.v1`: last `GET /api/stats` response.
   - `tetsu.auth.v1`: tokens.
