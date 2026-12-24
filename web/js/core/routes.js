@@ -2,10 +2,11 @@
 
 /**
  * @typedef {"home" | "login" | "workout" | "picker" | "summary" | "history" | "history-detail"
- *   | "exercise" | "edit" | "edit-picker" | "edit-exercise" | "settings" | "progress" | "share"} ScreenName
- * @typedef {{screen: ScreenName, id: string, exerciseId?: string}} Route `id` is a workout id, or ""
- *   on screens without one. `exerciseId` is only on the two exercise forms: which custom exercise
- *   to change, or NEW_EXERCISE
+ *   | "exercise" | "edit" | "edit-picker" | "edit-exercise" | "settings" | "progress" | "share"
+ *   | "routine" | "routine-picker" | "routine-exercise"} ScreenName
+ * @typedef {{screen: ScreenName, id: string, exerciseId?: string}} Route `id` is a workout's or a
+ *   routine's, or "" on screens without one. `exerciseId` is only on the exercise forms: which
+ *   custom exercise to change, or NEW_EXERCISE
  */
 
 export const NEW_EXERCISE = "new";
@@ -24,6 +25,9 @@ const ROUTES = [
   [/^\/history\/(?<id>[^/]+)\/edit\/add\/(?<exerciseId>[^/]+)$/, "edit-exercise"],
   [/^\/settings$/, "settings"],
   [/^\/progress$/, "progress"],
+  [/^\/routine\/(?<id>[^/]+)$/, "routine"],
+  [/^\/routine\/(?<id>[^/]+)\/add$/, "routine-picker"],
+  [/^\/routine\/(?<id>[^/]+)\/add\/(?<exerciseId>[^/]+)$/, "routine-exercise"],
   // Anything after /share, so a link that got mangled on its way still says it is a dead link
   // rather than landing a stranger on Home and its sign-in.
   [/^\/share(?:\/(?<id>.*))?$/, "share"],
@@ -55,10 +59,16 @@ export function parseRoute(path) {
 export const isEditScreen = ({ screen }) =>
   screen === "edit" || screen === "edit-picker" || screen === "edit-exercise";
 
+/** @param {Route} route @returns {boolean} is a routine being made or changed here? */
+export const isRoutineScreen = ({ screen }) =>
+  screen === "routine" || screen === "routine-picker" || screen === "routine-exercise";
+
 /** @param {string} id @returns {string} */
 export const historyPath = (id) => `/history/${encodeURIComponent(id)}`;
 /** @param {string} id @returns {string} */
 export const editPath = (id) => `${historyPath(id)}/edit`;
+/** @param {string} id @returns {string} */
+export const routinePath = (id) => `/routine/${encodeURIComponent(id)}`;
 /** @param {string} id @returns {string} */
 export const sharePath = (id) => `/share/${encodeURIComponent(id)}`;
 

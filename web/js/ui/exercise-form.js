@@ -27,7 +27,7 @@ const PRESSED = { primary: "true", secondary: "mixed" };
 /**
  * @param {HTMLElement} root
  * @param {import("../main.js").Ctx} ctx
- * @param {import("./slot.js").Slot} slot the workout the picker is adding to
+ * @param {import("./slot.js").PickerSlot} slot what the picker is adding to
  * @param {string} exerciseId NEW_EXERCISE, or one of this person's own
  * @returns {() => void} unmount
  */

@@ -17,7 +17,7 @@ use tetsu_api::{
     AppState, AuthMode, Change, Loaded, MemoryStore, Shared, Store, StoreError, StoredWorkout,
     router,
 };
-use tetsu_core::{CustomExercise, ExerciseId, Stats, Workout};
+use tetsu_core::{CustomExercise, ExerciseId, Routine, Stats, Workout};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -209,6 +209,13 @@ async fn every_route_but_health_and_shared_needs_a_user() {
             format!("/api/exercises/custom/{}", custom_id(1)),
             None,
         ),
+        (Method::GET, "/api/routines".to_owned(), None),
+        (
+            Method::PUT,
+            format!("/api/routines/{}", id(1)),
+            Some(routine(1, "Push day").to_string()),
+        ),
+        (Method::DELETE, format!("/api/routines/{}", id(1)), None),
     ];
     for (method, uri, body) in cases {
         for auth in [
@@ -1270,6 +1277,144 @@ async fn a_custom_name_cannot_put_markup_into_the_preview_page() {
     assert!(page.contains("&quot;&gt;&lt;script&gt;alert(1)"), "{page}");
 }
 
+// ---------- routines ----------
+
+fn routine(n: u128, name: &str) -> Value {
+    json!({ "id": id(n), "name": name, "exercise_ids": ["0025", custom_id(9), "0007"] })
+}
+
+impl Api {
+    async fn put_routine_as(&self, auth: &str, r: &Value) -> Reply {
+        let uri = format!("/api/routines/{}", r["id"].as_str().unwrap());
+        let body = Some(r.to_string());
+        call(&self.app, Method::PUT, &uri, Some(auth), body).await
+    }
+    async fn delete_routine_as(&self, auth: &str, raw_id: &str) -> Reply {
+        let uri = format!("/api/routines/{raw_id}");
+        call(&self.app, Method::DELETE, &uri, Some(auth), None).await
+    }
+    async fn routines_of(&self, auth: &str) -> Value {
+        let res = self.get_as(auth, "/api/routines").await;
+        assert_eq!(res.status, 200);
+        res.json()
+    }
+}
+
+#[tokio::test]
+async fn a_routine_is_created_listed_replaced_and_deleted_and_repeats_are_harmless() {
+    let api = api();
+    assert_eq!(api.routines_of(ME).await, json!({"items": []}));
+
+    // The exercise nobody has (`custom_id(9)`) is fine: a routine outlives a deleted one.
+    let made = routine(1, "Push day");
+    for _ in 0..2 {
+        let res = api.put_routine_as(ME, &made).await;
+        assert_eq!(res.status, 200, "{}", res.text);
+        assert_eq!(res.json(), made);
+    }
+    assert_eq!(api.routines_of(ME).await, json!({"items": [made]}));
+
+    let mut changed = routine(1, "Push day A");
+    changed["exercise_ids"] = json!(["0007", "0025"]);
+    api.put_routine_as(ME, &changed).await;
+    // Two routines may share a name.
+    api.put_routine_as(ME, &routine(2, "Push day A")).await;
+    let items = api.routines_of(ME).await["items"].clone();
+    assert_eq!(items, json!([changed, routine(2, "Push day A")]));
+
+    for _ in 0..2 {
+        let res = api.delete_routine_as(ME, &id(1).to_string()).await;
+        assert_eq!(res.status, 204);
+        assert!(res.text.is_empty());
+    }
+    let items = api.routines_of(ME).await["items"].clone();
+    assert_eq!(items, json!([routine(2, "Push day A")]));
+}
+
+#[tokio::test]
+async fn a_routine_is_stored_and_returned_with_a_tidy_name() {
+    let api = api();
+    let tidy = routine(1, "Push day");
+    let res = api.put_routine_as(ME, &routine(1, "  Push \n  day ")).await;
+    assert_eq!(res.json(), tidy);
+    assert_eq!(api.routines_of(ME).await, json!({"items": [tidy]}));
+}
+
+#[tokio::test]
+async fn a_bad_routine_is_400_and_says_what_to_change() {
+    let api = api();
+    let too_many: Vec<String> = (0..31).map(|n| format!("{n:04}")).collect();
+    for (field, value, says) in [
+        ("name", json!("  "), "no name"),
+        ("name", json!("x".repeat(61)), "limit is 60"),
+        ("name", json!(null), "couldn't be read"),
+        ("exercise_ids", json!([]), "Add at least one"),
+        ("exercise_ids", json!(too_many), "at most 30"),
+        ("exercise_ids", json!(["0007", "0007"]), "twice"),
+        ("exercise_ids", json!(["nope"]), "couldn't be read"),
+        ("id", json!(id(2)), "doesn't match"),
+    ] {
+        let mut r = routine(1, "Push day");
+        r[field] = value;
+        let uri = format!("/api/routines/{}", id(1));
+        let res = call(&api.app, Method::PUT, &uri, Some(ME), Some(r.to_string())).await;
+        assert_eq!(res.status, 400, "{field}: {}", res.text);
+        let message = res.json()["error"].as_str().unwrap().to_owned();
+        assert!(message.contains(says), "{field}: {message}");
+        assert!(!message.contains("workout"), "{field}: {message}");
+    }
+    for raw_id in ["0007", "nope", "%FF"] {
+        let mut r = routine(1, "Push day");
+        r["id"] = json!(raw_id);
+        assert_eq!(api.put_routine_as(ME, &r).await.status, 400, "{raw_id}");
+        assert_eq!(api.delete_routine_as(ME, raw_id).await.status, 400);
+    }
+    let huge = routine(1, &"x".repeat(300 * 1024));
+    let res = api.put_routine_as(ME, &huge).await;
+    assert_eq!(res.status, 413);
+    assert!(res.text.contains("routine"), "{}", res.text);
+    assert_eq!(api.routines_of(ME).await, json!({"items": []}));
+}
+
+#[tokio::test]
+async fn routines_are_never_visible_or_changeable_across_users() {
+    let api = api();
+    let mine = routine(1, "Push day");
+    api.put_routine_as(ME, &mine).await;
+    assert_eq!(api.routines_of(SOMEONE_ELSE).await, json!({"items": []}));
+
+    // Deleting an id that isn't theirs looks like deleting a missing one, and touches nothing.
+    let res = api
+        .delete_routine_as(SOMEONE_ELSE, &id(1).to_string())
+        .await;
+    assert_eq!(res.status, 204);
+    assert_eq!(api.routines_of(ME).await, json!({"items": [mine]}));
+
+    // The same id under another account is another routine.
+    let same_id = routine(1, "Theirs");
+    api.put_routine_as(SOMEONE_ELSE, &same_id).await;
+    assert_eq!(api.routines_of(ME).await, json!({"items": [mine]}));
+    assert_eq!(
+        api.routines_of(SOMEONE_ELSE).await,
+        json!({"items": [same_id]})
+    );
+}
+
+#[tokio::test]
+async fn routines_and_workouts_never_change_each_other() {
+    let api = api();
+    api.put(&workout(1, 1, &[(100.0, 10)])).await;
+    let stats = api.get("/api/stats").await.json();
+    // Even under the same id.
+    api.put_routine_as(ME, &routine(1, "Push day")).await;
+    assert_eq!(api.get("/api/stats").await.json(), stats);
+    api.delete(1).await;
+    assert_eq!(
+        api.routines_of(ME).await,
+        json!({"items": [routine(1, "Push day")]})
+    );
+}
+
 // ---------- progress ----------
 
 const SINCE_DECEMBER: &str = "/api/progress?since=2026-12-01T00:00:00Z";
@@ -1621,6 +1766,21 @@ impl Store for BrokenStore {
             "AccessDeniedException: arn:aws:dynamodb:secret".into(),
         ))
     }
+    async fn list_routines(&self, _: &str) -> Result<Vec<Routine>, StoreError> {
+        Err(StoreError::Backend(
+            "AccessDeniedException: arn:aws:dynamodb:secret".into(),
+        ))
+    }
+    async fn put_routine(&self, _: &str, _: &Routine) -> Result<(), StoreError> {
+        Err(StoreError::Backend(
+            "AccessDeniedException: arn:aws:dynamodb:secret".into(),
+        ))
+    }
+    async fn delete_routine(&self, _: &str, _: Uuid) -> Result<(), StoreError> {
+        Err(StoreError::Backend(
+            "AccessDeniedException: arn:aws:dynamodb:secret".into(),
+        ))
+    }
     async fn get_shared(&self, _: Uuid) -> Result<Option<Shared>, StoreError> {
         Err(StoreError::Backend(
             "AccessDeniedException: arn:aws:dynamodb:secret".into(),
@@ -1666,10 +1826,15 @@ async fn a_storage_failure_is_500_with_a_kind_message_and_no_internals() {
     let uri = format!("/api/workouts/{}", id(1));
     let custom = format!("/api/exercises/custom/{}", custom_id(1));
     let squat = exercise(1, "Belt Squat").to_string();
+    let a_routine = format!("/api/routines/{}", id(1));
+    let push_day = routine(1, "Push day").to_string();
     let cases = [
         call(&app, Method::GET, "/api/exercises/custom", Some(ME), None).await,
         call(&app, Method::PUT, &custom, Some(ME), Some(squat)).await,
         call(&app, Method::DELETE, &custom, Some(ME), None).await,
+        call(&app, Method::GET, "/api/routines", Some(ME), None).await,
+        call(&app, Method::PUT, &a_routine, Some(ME), Some(push_day)).await,
+        call(&app, Method::DELETE, &a_routine, Some(ME), None).await,
         call(&app, Method::GET, "/api/stats", Some(ME), None).await,
         call(&app, Method::GET, SINCE_DECEMBER, Some(ME), None).await,
         call(&app, Method::GET, "/api/workouts", Some(ME), None).await,

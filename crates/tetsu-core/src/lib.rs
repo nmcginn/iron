@@ -11,12 +11,14 @@
 //! 4. [`Stats::apply`] / [`Stats::rebuild`] fold the workout into the running stats.
 //!
 //! [`ProgressPoint::of`] boils a workout down to what the Progress charts need.
-//! [`validate_custom_exercise`] does step 1 for an exercise someone made themselves.
+//! [`validate_custom_exercise`] does step 1 for an exercise someone made themselves, and
+//! [`validate_routine`] for a routine.
 
 mod custom;
 mod metrics;
 mod model;
 mod progress;
+mod routine;
 mod stats;
 mod summary;
 mod validate;
@@ -29,6 +31,7 @@ pub use model::{
     ExerciseEntry, ExerciseId, ExerciseIdError, RecordKind, RecordValue, SetEntry, Workout,
 };
 pub use progress::{ExercisePoint, ProgressPoint};
+pub use routine::{Routine, RoutineError, validate_routine};
 pub use stats::{ExerciseStats, Stats};
 pub use summary::{PerExercise, RecordHit, Summary, summarize};
 pub use validate::{ValidationError, validate};

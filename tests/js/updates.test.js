@@ -25,6 +25,12 @@ test("an update is never offered while a past workout is being edited", () => {
   }
 });
 
+test("an update is never offered while a routine is being made, because a reload would drop it", () => {
+  for (const path of ["/routine/abc", "/routine/abc/add", "/routine/abc/add/new"]) {
+    assert.equal(mayOfferUpdate({ updateReady: true, hasActiveWorkout: false, path }), false, path);
+  }
+});
+
 test("a signed-out visitor to a shared link doesn't get the app installed on their device", () => {
   assert.equal(maySaveOffline({ hasAccess: false, path: "/share/abc" }), false);
   assert.equal(maySaveOffline({ hasAccess: true, path: "/share/abc" }), true);

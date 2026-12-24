@@ -4,8 +4,10 @@ import {
   editPath,
   historyPath,
   isEditScreen,
+  isRoutineScreen,
   NEW_EXERCISE,
   parseRoute,
+  routinePath,
   sharePath,
   shareUrl,
 } from "../../web/js/core/routes.js";
@@ -21,6 +23,7 @@ test("every screen in PLAN has a route", () => {
   assert.deepEqual(parseRoute("/settings"), { screen: "settings", id: "" });
   assert.deepEqual(parseRoute("/progress"), { screen: "progress", id: "" });
   assert.deepEqual(parseRoute("/share/abc"), { screen: "share", id: "abc" });
+  assert.deepEqual(parseRoute("/routine/abc"), { screen: "routine", id: "abc" });
 });
 
 test("the paths we build are the ones we parse, whatever is in the id", () => {
@@ -29,6 +32,8 @@ test("the paths we build are the ones we parse, whatever is in the id", () => {
     assert.deepEqual(parseRoute(editPath(id)), { screen: "edit", id });
     assert.deepEqual(parseRoute(`${editPath(id)}/add`), { screen: "edit-picker", id });
     assert.deepEqual(parseRoute(sharePath(id)), { screen: "share", id });
+    assert.deepEqual(parseRoute(routinePath(id)), { screen: "routine", id });
+    assert.deepEqual(parseRoute(`${routinePath(id)}/add`), { screen: "routine-picker", id });
   }
 });
 
@@ -49,7 +54,23 @@ test("the exercise form knows which exercise, and which past workout it was open
     id: "a/b",
     exerciseId,
   });
+  assert.deepEqual(parseRoute(`${routinePath("a/b")}/add/${exerciseId}`), {
+    screen: "routine-exercise",
+    id: "a/b",
+    exerciseId,
+  });
   assert.equal(parseRoute("/workout/add/%E0%A4%A").screen, "home");
+});
+
+test("every screen under a routine counts as changing one, and no other does", () => {
+  for (const path of ["", "/add", "/add/new"]) {
+    const route = parseRoute(routinePath("abc") + path);
+    assert.equal(isRoutineScreen(route), true, path);
+    assert.equal(isEditScreen(route), false, path);
+  }
+  for (const path of ["/", "/workout/add", "/history/abc/edit", "/routine", "/routine/"]) {
+    assert.equal(isRoutineScreen(parseRoute(path)), false, path);
+  }
 });
 
 test("every screen under a past workout's edit counts as editing, and no other does", () => {

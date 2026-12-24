@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
-use tetsu_core::{CustomExercise, ExerciseId, Stats, Workout};
+use tetsu_core::{CustomExercise, ExerciseId, Routine, Stats, Workout};
 use time::OffsetDateTime;
 use tokio::sync::RwLock;
 use uuid::Uuid;
@@ -18,6 +18,7 @@ struct UserData {
     /// Keyed by id: `Uuid` orders bytewise, which is the creation order of UUIDv7.
     workouts: BTreeMap<Uuid, StoredWorkout>,
     custom_exercises: BTreeMap<ExerciseId, CustomExercise>,
+    routines: BTreeMap<Uuid, Routine>,
 }
 
 #[derive(Default)]
@@ -148,6 +149,27 @@ impl Store for MemoryStore {
     async fn delete_custom_exercise(&self, user: &str, id: &ExerciseId) -> Result<(), StoreError> {
         if let Some(u) = self.users.write().await.get_mut(user) {
             u.custom_exercises.remove(id);
+        }
+        Ok(())
+    }
+
+    async fn list_routines(&self, user: &str) -> Result<Vec<Routine>, StoreError> {
+        let users = self.users.read().await;
+        Ok(users
+            .get(user)
+            .map_or_else(Vec::new, |u| u.routines.values().cloned().collect()))
+    }
+
+    async fn put_routine(&self, user: &str, routine: &Routine) -> Result<(), StoreError> {
+        let mut users = self.users.write().await;
+        let u = users.entry(user.to_owned()).or_default();
+        u.routines.insert(routine.id, routine.clone());
+        Ok(())
+    }
+
+    async fn delete_routine(&self, user: &str, id: Uuid) -> Result<(), StoreError> {
+        if let Some(u) = self.users.write().await.get_mut(user) {
+            u.routines.remove(&id);
         }
         Ok(())
     }

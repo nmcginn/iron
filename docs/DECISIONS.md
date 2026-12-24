@@ -344,6 +344,16 @@ The details below are *planning defaults*: chosen while writing the tasks, witho
 - **The buzz only happens on the workout screen, within 2 seconds of zero.** The timer isn't running on the other screens, and a buzz when a locked phone wakes a minute late would mean nothing.
 - **Accepted: the bar can cover the next ✓** when that sits at the bottom edge of the screen. A bar that scrolled the page to avoid it would move the cards under a thumb.
 
+### 46. Named routines (M22)
+
+- **One set of rules keeps both lists in step with the server.** Custom exercises and routines use `core/synced-list.js` and `io/synced-list.js`, and `tests/js/synced-list.test.js` runs every rule for both, so they can't drift apart. Each kind keeps its own storage key and field names.
+- **To the picker, a routine is a workout with no sets.** The picker and the exercise form work on it unchanged, apart from two phrases ("In routine", and what to do at 30 exercises) that the slot supplies.
+- **Home lists routines by name,** with "Day 2" before "Day 10". The server promises no order, and buttons must not swap places between visits.
+- **Home redraws them only when the list really changed:** a new phone's first fetch, a change from another phone, or another person signing in. That can move what is below the section once, but never **Start workout**. The alternative was showing the wrong list until the next visit.
+- **Back asks before dropping changes** to a routine, unlike the exercise form, because picking ten exercises again is real work. The phone's own back button doesn't ask, and neither does a reload.
+- **Update available stays hidden while a routine is open,** as it does during a workout, because the reload would drop the draft.
+- **Save as routine works before the workout has reached the server,** so it can be used in the garage.
+
 ### 47. Kilograms (M21)
 
 - **A step counts from the number on the screen, not from the stored pounds.** 100 kg goes to exactly 102.5, and a long run of taps doesn't drift. A weight that is on no step moves by the step and isn't snapped to one: 102.1 goes to 104.6.
