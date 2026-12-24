@@ -27,6 +27,19 @@ resource "aws_apigatewayv2_stage" "default" {
     throttling_burst_limit = 10
     throttling_rate_limit  = 2
   }
+
+  # A shared link's page and picture (D41). Each reads the table like the route above, and at
+  # 1 a second each, all three together still stay under the table's 5 RCU.
+  route_settings {
+    route_key              = aws_apigatewayv2_route.preview_page.route_key
+    throttling_burst_limit = 10
+    throttling_rate_limit  = 1
+  }
+  route_settings {
+    route_key              = aws_apigatewayv2_route.preview_card.route_key
+    throttling_burst_limit = 5
+    throttling_rate_limit  = 1
+  }
 }
 
 resource "aws_apigatewayv2_integration" "api" {
@@ -59,7 +72,7 @@ resource "aws_apigatewayv2_authorizer" "jwt" {
   }
 }
 
-# The most specific route wins, so health and shared stay open while everything else under /api
+# The most specific route wins, so health, shared and the previews stay open while everything else under /api
 # needs a valid token. tests/js/infra-guard.test.js fails if any other route is opened.
 # Health lets the deploy smoke test and the app's reachability check run signed out.
 resource "aws_apigatewayv2_route" "health" {
@@ -74,6 +87,22 @@ resource "aws_apigatewayv2_route" "health" {
 resource "aws_apigatewayv2_route" "shared" {
   api_id             = aws_apigatewayv2_api.api.id
   route_key          = "GET /api/shared/{id}"
+  target             = "integrations/${aws_apigatewayv2_integration.api.id}"
+  authorization_type = "NONE"
+}
+
+# What a shared link opens first: the page chat apps read, and the picture it names (PLAN § Link
+# previews). Same rules as the route above: GET only, and only while the owner is sharing.
+resource "aws_apigatewayv2_route" "preview_page" {
+  api_id             = aws_apigatewayv2_api.api.id
+  route_key          = "GET /s/{id}"
+  target             = "integrations/${aws_apigatewayv2_integration.api.id}"
+  authorization_type = "NONE"
+}
+
+resource "aws_apigatewayv2_route" "preview_card" {
+  api_id             = aws_apigatewayv2_api.api.id
+  route_key          = "GET /s/{id}/card.png"
   target             = "integrations/${aws_apigatewayv2_integration.api.id}"
   authorization_type = "NONE"
 }

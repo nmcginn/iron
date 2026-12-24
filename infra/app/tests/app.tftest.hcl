@@ -118,6 +118,10 @@ run "lambda_environment_matches_what_the_binaries_read" {
     error_message = "TETSU_VERSION comes from var.app_version."
   }
   assert {
+    condition     = aws_lambda_function.api.environment[0].variables["SITE_URL"] == "https://tetsu.example.test"
+    error_message = "tetsu-lambda refuses to start without SITE_URL; it has no slash at the end."
+  }
+  assert {
     condition     = aws_lambda_function.presignup.environment[0].variables["ALLOWED_EMAILS"] == "a@example.test,b@example.test"
     error_message = "The allowlist is passed comma-separated, as tetsu-presignup parses it."
   }
@@ -193,6 +197,10 @@ run "health_and_shared_are_open_and_everything_else_needs_a_token" {
     error_message = "A shared workout opens without a token, and the open route is GET only (D38)."
   }
   assert {
+    condition     = aws_apigatewayv2_route.preview_page.route_key == "GET /s/{id}" && aws_apigatewayv2_route.preview_card.route_key == "GET /s/{id}/card.png"
+    error_message = "A shared link's page and picture are GET only (D41)."
+  }
+  assert {
     condition     = aws_apigatewayv2_route.proxy.route_key == "ANY /api/{proxy+}" && aws_apigatewayv2_route.proxy.authorization_type == "JWT"
     error_message = "Every other /api route must require a valid JWT."
   }
@@ -222,12 +230,15 @@ run "api_is_throttled_and_uses_payload_format_2" {
     error_message = "Throttling is 10 rps steady, 20 burst."
   }
   assert {
-    condition = (
-      one(aws_apigatewayv2_stage.default.route_settings).route_key == "GET /api/shared/{id}" &&
-      one(aws_apigatewayv2_stage.default.route_settings).throttling_rate_limit == 2 &&
-      one(aws_apigatewayv2_stage.default.route_settings).throttling_burst_limit == 10
-    )
-    error_message = "The public route is held to 2 rps, 10 burst, so strangers can't use up the capacity saves need (D38)."
+    condition = {
+      for r in aws_apigatewayv2_stage.default.route_settings :
+      r.route_key => "${r.throttling_rate_limit} rps, ${r.throttling_burst_limit} burst"
+      } == {
+      "GET /api/shared/{id}" = "2 rps, 10 burst"
+      "GET /s/{id}"          = "1 rps, 10 burst"
+      "GET /s/{id}/card.png" = "1 rps, 5 burst"
+    }
+    error_message = "The public routes are held to 4 rps in all, so strangers can't use up the capacity saves need (D38, D41)."
   }
   assert {
     condition     = aws_apigatewayv2_integration.api.payload_format_version == "2.0" && aws_apigatewayv2_integration.api.integration_type == "AWS_PROXY"
@@ -437,24 +448,41 @@ run "api_behaviour_is_never_cached_and_forwards_the_token" {
   command = plan
 
   assert {
-    condition     = length(aws_cloudfront_distribution.site.ordered_cache_behavior) == 1 && one(aws_cloudfront_distribution.site.ordered_cache_behavior).path_pattern == "/api/*"
-    error_message = "Exactly one extra behaviour: /api/*."
+    condition     = [for b in aws_cloudfront_distribution.site.ordered_cache_behavior : b.path_pattern] == ["/api/*", "/s/*"]
+    error_message = "Exactly two extra behaviours: /api/* and /s/* (shared links)."
   }
   assert {
-    condition     = one(aws_cloudfront_distribution.site.ordered_cache_behavior).cache_policy_id == "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
+    condition     = aws_cloudfront_distribution.site.ordered_cache_behavior[0].cache_policy_id == "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
     error_message = "/api/* must use Managed-CachingDisabled: every response is one user's data."
   }
   assert {
-    condition     = one(aws_cloudfront_distribution.site.ordered_cache_behavior).origin_request_policy_id == "b689b0a8-53d0-40ab-baf2-68738e2966ac"
+    condition     = aws_cloudfront_distribution.site.ordered_cache_behavior[0].origin_request_policy_id == "b689b0a8-53d0-40ab-baf2-68738e2966ac"
     error_message = "/api/* must use AllViewerExceptHostHeader so Authorization reaches API Gateway and Host does not."
   }
   assert {
-    condition     = one(aws_cloudfront_distribution.site.ordered_cache_behavior).allowed_methods == toset(["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"])
+    condition     = aws_cloudfront_distribution.site.ordered_cache_behavior[0].allowed_methods == toset(["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"])
     error_message = "The API uses PUT and DELETE, so every method must be allowed."
   }
   assert {
-    condition     = one(aws_cloudfront_distribution.site.ordered_cache_behavior).target_origin_id == "api"
+    condition     = aws_cloudfront_distribution.site.ordered_cache_behavior[0].target_origin_id == "api"
     error_message = "/api/* goes to the API origin."
+  }
+}
+
+run "shared_link_pages_are_never_cached_and_learn_nothing_about_the_visitor" {
+  command = plan
+
+  assert {
+    condition     = aws_cloudfront_distribution.site.ordered_cache_behavior[1].target_origin_id == "api" && aws_cloudfront_distribution.site.ordered_cache_behavior[1].cache_policy_id == "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
+    error_message = "/s/* goes to the API with Managed-CachingDisabled, or a preview would outlive Stop sharing."
+  }
+  assert {
+    condition     = aws_cloudfront_distribution.site.ordered_cache_behavior[1].allowed_methods == toset(["GET", "HEAD"])
+    error_message = "Shared links are read-only."
+  }
+  assert {
+    condition     = aws_cloudfront_distribution.site.ordered_cache_behavior[1].origin_request_policy_id == null || aws_cloudfront_distribution.site.ordered_cache_behavior[1].origin_request_policy_id == ""
+    error_message = "/s/* must not forward the visitor's headers or cookies."
   }
 }
 

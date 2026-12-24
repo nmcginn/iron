@@ -48,9 +48,11 @@ export const editPath = (id) => `${historyPath(id)}/edit`;
 export const sharePath = (id) => `/share/${encodeURIComponent(id)}`;
 
 /**
- * The full link to send someone.
- * @param {string} base where the app is served: origin and path, no query or hash
+ * The full link to send someone. It isn't `sharePath` itself, because chat apps never see what
+ * follows a "#" and so couldn't preview it: the server's page at /s/ can be previewed, and sends
+ * people on to `sharePath` (PLAN § Link previews).
+ * @param {string} origin "https://tetsu.example.com"
  * @param {string} id
  * @returns {string}
  */
-export const shareUrl = (base, id) => `${base}#${sharePath(id)}`;
+export const shareUrl = (origin, id) => `${origin}/s/${encodeURIComponent(id)}`;

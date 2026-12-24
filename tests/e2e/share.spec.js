@@ -1,6 +1,7 @@
 // Sharing a workout by public link (M17). The visitor is a second browser context with sign-in
 // switched on and no tokens: what someone who was sent the link really has.
 
+import { mkdir, writeFile } from "node:fs/promises";
 import {
   checkButton,
   expect,
@@ -138,7 +139,7 @@ test("a finished workout is shared, a signed-out stranger sees its stats and map
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Send link" })).toBeInViewport();
   const link = (await page.locator(".share-link").textContent()) ?? "";
-  expect(link).toMatch(/^http:\/\/127\.0\.0\.1:4173\/#\/share\/[0-9a-f-]{36}$/);
+  expect(link).toMatch(/^http:\/\/127\.0\.0\.1:4173\/s\/[0-9a-f-]{36}$/);
   await noHorizontalScroll(page);
   await page.screenshot({
     path: `test-results/share-panel-${info.project.name}.png`,
@@ -159,7 +160,7 @@ test("a finished workout is shared, a signed-out stranger sees its stats and map
   await expect(
     guest.page.locator(".stat-row", { hasText: "Dumbbell Bench Press" }).first(),
   ).toBeVisible();
-  expect(guest.page.url()).toBe(link);
+  await expect(guest.page).toHaveURL(link.replace("/s/", "/#/share/"));
   // Read-only, and nothing that leads to a sign-in they can't use.
   await expect(guest.page.getByRole("button")).toHaveCount(0);
   await expect(guest.page.getByRole("link")).toHaveCount(0);
@@ -188,6 +189,47 @@ test("a finished workout is shared, a signed-out stranger sees its stats and map
   await expect(page.locator(".share-link")).toHaveText(link);
   await guest.page.reload();
   await expect(guest.page.locator(".volume")).toHaveText("400 lb");
+  await guest.close();
+});
+
+test("a chat app that fetches the link finds a title and a picture, until sharing stops", async ({
+  request,
+  user,
+}, info) => {
+  const id = newId();
+  await seed(request, user, benchPress(id, 40));
+  const page = await request.get(`/s/${id}`);
+  expect(page.status()).toBe(200);
+  const html = await page.text();
+  expect(html).toContain('<meta property="og:title" content="Chest: 400 lb">');
+  expect(html).not.toContain("zebra");
+  const src = html.match(/"og:image" content="([^"]+)"/)?.[1] ?? "";
+  expect(src).toBe(`http://127.0.0.1:4173/s/${id}/card.png`);
+  const card = await request.get(src);
+  expect(card.headers()["content-type"]).toBe("image/png");
+  await mkdir("test-results", { recursive: true });
+  await writeFile(`test-results/share-card-${info.project.name}.png`, await card.body());
+
+  await request.delete(`/api/workouts/${id}/share`, {
+    headers: { Authorization: `Bearer ${user}` },
+  });
+  expect((await request.get(`/s/${id}`)).status()).toBe(404);
+  expect((await request.get(src)).status()).toBe(404);
+});
+
+test("Back from a tapped link returns to where it was tapped, not to a page that bounces", async ({
+  browser,
+  request,
+  user,
+}) => {
+  const id = newId();
+  await seed(request, user, benchPress(id, 40));
+  const guest = await visitor(browser);
+  await guest.page.goto("/icons/icon.svg"); // any page that isn't the app
+  await guest.page.goto(`/s/${id}`);
+  await expect(guest.page.locator(".volume")).toHaveText("400 lb");
+  await guest.page.goBack();
+  await expect(guest.page).toHaveURL(/icon\.svg$/);
   await guest.close();
 });
 
@@ -378,7 +420,12 @@ test("a visitor who is offline, or meets a server problem, can try again and get
 
 test("a link that was cut short is a dead link, not a sign-in page", async ({ browser }) => {
   const guest = await visitor(browser);
-  for (const path of ["/#/share/0193d2c4-7a10-7000-80", "/#/share/", "/#/share/%E0%A4%A"]) {
+  for (const path of [
+    "/s/0193d2c4-7a10-7000-80",
+    "/#/share/0193d2c4-7a10-7000-80",
+    "/#/share/",
+    "/#/share/%E0%A4%A",
+  ]) {
     await guest.page.goto("about:blank");
     await guest.page.goto(path);
     await expect(guest.page.getByRole("alert"), path).toHaveText(DEAD);
@@ -418,7 +465,7 @@ test("Send link opens the share sheet with the link; closing it is fine and a fa
     await page.getByRole("button", { name: "Send link" }).click();
     const sent = await page.evaluate(() => /** @type {any} */ (globalThis).sent);
     expect(sent).toHaveLength(1);
-    expect(sent[0].url).toBe(`http://127.0.0.1:4173/#/share/${id}`);
+    expect(sent[0].url).toBe(`http://127.0.0.1:4173/s/${id}`);
     const alert = page.locator(".share [role=alert]");
     if (share === "broken") await expect(alert).toContainText("Tap Copy link");
     else await expect(alert).toBeHidden();
@@ -438,7 +485,7 @@ test("Copy link copies it, and there is no Send button where the browser can't s
   await page.getByRole("button", { name: "Copy link" }).click();
   await expect(page.getByText("Link copied.")).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => /** @type {any} */ (globalThis).copied)).toEqual([
-    `http://127.0.0.1:4173/#/share/${id}`,
+    `http://127.0.0.1:4173/s/${id}`,
   ]);
   await expect(page.getByRole("button", { name: "Send link" })).toHaveCount(0);
 });
@@ -459,7 +506,7 @@ test("a refused clipboard leaves the link on screen, and one click selects all o
   await expect(page.locator(".share [role=alert]")).toBeInViewport({ ratio: 1 });
   await page.locator(".share-link").click();
   expect(await page.evaluate(() => getSelection()?.toString().trim())).toBe(
-    `http://127.0.0.1:4173/#/share/${id}`,
+    `http://127.0.0.1:4173/s/${id}`,
   );
   await page.screenshot({ path: `test-results/share-refused-${info.project.name}.png` });
 });

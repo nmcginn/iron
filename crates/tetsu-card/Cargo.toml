@@ -1,0 +1,22 @@
+[package]
+name = "tetsu-card"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The link-preview card for a shared workout: what it says, and its picture."
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tetsu-core = { version = "0.1.0", path = "../tetsu-core" }
+thiserror = "2"
+tiny-skia = "0.12"
+ttf-parser = "0.25"
+
+[dev-dependencies]
+uuid = "1"

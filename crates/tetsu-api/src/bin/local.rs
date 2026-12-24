@@ -37,9 +37,10 @@ async fn main() -> anyhow::Result<()> {
     // `web/` is exactly what gets served in production, so no build step sits in between.
     // In-memory and dev-auth: data lives until this process exits, and any
     // `Authorization: Bearer dev:<name>` is that user. Never used in a deploy.
-    let state = AppState::from_env(AuthMode::Dev, Arc::new(MemoryStore::new()));
-    let app = router(state).fallback_service(ServeDir::new("web"));
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let store = Arc::new(MemoryStore::new());
+    let state = AppState::from_env(AuthMode::Dev, store, format!("http://{addr}"));
+    let app = router(state).fallback_service(ServeDir::new("web"));
     let listener = tokio::net::TcpListener::bind(addr).await.with_context(|| {
         format!("couldn't listen on {addr}; is another server using that port?")
     })?;

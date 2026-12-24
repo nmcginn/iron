@@ -1,4 +1,4 @@
-// Stands in for the deployed site: serves a stamped copy of web/, sends /api on to tetsu-local,
+// Stands in for the deployed site: serves a stamped copy of web/, sends /api and /s on to tetsu-local,
 // and can publish a new release while a page is open. `make run` never registers the service
 // worker (its version is "dev"), so the offline tests need a real release.
 
@@ -47,7 +47,7 @@ export async function startReleaseServer({ api, config, release }) {
   const server = createServer(async (req, res) => {
     if (stalled) return; // accepted, never answered: one bar of signal
     const { pathname } = new URL(req.url ?? "/", "http://site");
-    if (pathname.startsWith("/api/")) {
+    if (pathname.startsWith("/api/") || pathname.startsWith("/s/")) {
       const upstream = httpRequest(
         new URL(req.url ?? "/", api),
         { method: req.method, headers: req.headers },

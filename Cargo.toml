@@ -23,3 +23,15 @@ lto = "thin"
 codegen-units = 1
 strip = true
 panic = "abort"
+
+# Drawing a link-preview card is the one heavy sum the Lambda does, on a slice of a CPU. These few
+# crates are worth optimising for speed; the rest stays small (D41).
+[profile.release.package]
+tiny-skia.opt-level = 3
+tiny-skia-path.opt-level = 3
+png.opt-level = 3
+fdeflate.opt-level = 3
+flate2.opt-level = 3
+miniz_oxide.opt-level = 3
+simd-adler32.opt-level = 3
+crc32fast.opt-level = 3

@@ -17,6 +17,8 @@ async fn main() -> Result<(), lambda_http::Error> {
         .init();
     // Fails at start, with a message naming the variable, if the deploy forgot `TABLE_NAME`.
     let store = DynamoStore::from_env().await?;
-    let state = AppState::from_env(AuthMode::ApiGateway, Arc::new(store));
+    let site_url = std::env::var("SITE_URL")
+        .map_err(|_| "SITE_URL is not set; the site's address comes from the deploy")?;
+    let state = AppState::from_env(AuthMode::ApiGateway, Arc::new(store), site_url);
     lambda_http::run(router(state)).await
 }
