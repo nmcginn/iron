@@ -21,6 +21,8 @@ struct UserData {
 #[derive(Default)]
 pub struct MemoryStore {
     users: RwLock<HashMap<String, UserData>>,
+    /// Workout id to the user who shared it. Like the real table, it outlives the workout.
+    shares: RwLock<HashMap<Uuid, String>>,
     commits: AtomicUsize,
     forced_conflicts: AtomicUsize,
 }
@@ -35,6 +37,11 @@ impl MemoryStore {
     /// writes nothing.
     pub fn commit_count(&self) -> usize {
         self.commits.load(Ordering::SeqCst)
+    }
+
+    /// How many public links exist. Tests use it to prove sharing twice leaves one item.
+    pub async fn share_count(&self) -> usize {
+        self.shares.read().await.len()
     }
 
     /// Makes the next `n` commits fail with a version conflict, as if another device had
@@ -72,6 +79,39 @@ impl Store for MemoryStore {
     async fn get_workout(&self, user: &str, id: Uuid) -> Result<Option<StoredWorkout>, StoreError> {
         let users = self.users.read().await;
         Ok(users.get(user).and_then(|u| u.workouts.get(&id).cloned()))
+    }
+
+    async fn get_workout_with_share(
+        &self,
+        user: &str,
+        id: Uuid,
+    ) -> Result<Option<(StoredWorkout, bool)>, StoreError> {
+        let shared = self.shares.read().await.get(&id).is_some_and(|o| o == user);
+        Ok(self.get_workout(user, id).await?.map(|w| (w, shared)))
+    }
+
+    async fn put_share(&self, user: &str, id: Uuid) -> Result<(), StoreError> {
+        let mut shares = self.shares.write().await;
+        if shares.get(&id).is_some_and(|owner| owner != user) {
+            return Err(StoreError::Conflict);
+        }
+        shares.insert(id, user.to_owned());
+        Ok(())
+    }
+
+    async fn delete_share(&self, user: &str, id: Uuid) -> Result<(), StoreError> {
+        let mut shares = self.shares.write().await;
+        if shares.get(&id).is_some_and(|owner| owner == user) {
+            shares.remove(&id);
+        }
+        Ok(())
+    }
+
+    async fn get_shared(&self, id: Uuid) -> Result<Option<StoredWorkout>, StoreError> {
+        let Some(owner) = self.shares.read().await.get(&id).cloned() else {
+            return Ok(None);
+        };
+        self.get_workout(&owner, id).await
     }
 
     async fn list_workouts(

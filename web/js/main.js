@@ -1,7 +1,9 @@
 // Boot and the hash router (PLAN § Screens). What the screens share lives in `ctx`.
 
 import { parseRoute } from "./core/routes.js";
+import { SHARED_UNAVAILABLE } from "./core/share.js";
 import { mustSignIn } from "./core/tokens.js";
+import { maySaveOffline } from "./core/updates.js";
 import { api } from "./io/api.js";
 import { auth } from "./io/auth.js";
 import { loadCatalog } from "./io/catalog.js";
@@ -14,6 +16,7 @@ import { mountHistoryDetail } from "./ui/history-detail.js";
 import { mountHome } from "./ui/home.js";
 import { mountLogin } from "./ui/login.js";
 import { mountPicker } from "./ui/picker.js";
+import { mountShare } from "./ui/share.js";
 import { activeSlot, editingSlot } from "./ui/slot.js";
 import { mountSummary } from "./ui/summary.js";
 import { createUpdateBanner } from "./ui/update-banner.js";
@@ -38,6 +41,7 @@ import { mountWorkout } from "./ui/workout.js";
 
 const root = /** @type {HTMLElement} */ (document.getElementById("app"));
 const currentPath = () => location.hash.replace(/^#/, "") || "/";
+const onSharedPage = () => parseRoute(currentPath()).screen === "share";
 const updates = createUpdates();
 const updateBanner = createUpdateBanner({
   updates,
@@ -59,7 +63,10 @@ async function boot() {
   // Before anything else: a sign-in callback's code is single-use and must leave the address bar.
   const signedIn = await auth.handleCallback();
   const loaded = await loadCatalog();
-  if (!loaded.ok) return showFailure(loaded.message);
+  if (!loaded.ok) {
+    if (onSharedPage()) return showFailure(SHARED_UNAVAILABLE, "Try again");
+    return showFailure(loaded.message);
+  }
 
   const sync = createSync({ store, api });
   /** @type {Ctx} */
@@ -113,9 +120,23 @@ async function boot() {
         return mountWorkout(root, ctx, editingSlot(ctx, id));
       case "edit-picker":
         return mountPicker(root, ctx, editingSlot(ctx, id));
+      case "share":
+        return mountShare(root, ctx, id);
       default:
         return mountHome(root, ctx);
     }
+  }
+
+  // Retry on app start and whenever the network comes back (PLAN § local-first). For someone who
+  // opened a shared link the app starts when they leave that page: looking at someone else's
+  // workout must not change anything on this phone, or depend on this phone's session.
+  let syncing = false;
+  function startSync() {
+    if (syncing) return;
+    syncing = true;
+    window.addEventListener("online", () => void sync.drain());
+    void sync.drain();
+    void sync.refreshStats();
   }
 
   /** @type {() => void} */
@@ -133,13 +154,16 @@ async function boot() {
       unmount = mount(parseRoute(path));
     } catch (err) {
       console.error(err);
-      showFailure(
-        "Something went wrong drawing this screen. Your workout is safe on this phone. Reload to carry on.",
-      );
+      if (onSharedPage()) showFailure(SHARED_UNAVAILABLE, "Try again");
+      else
+        showFailure(
+          "Something went wrong drawing this screen. Your workout is safe on this phone. Reload to carry on.",
+        );
     }
     updateBanner.render();
     if (!keepScroll) window.scrollTo(0, 0);
     document.body.dataset.ready = "true";
+    if (!onSharedPage()) startSync();
   }
 
   window.addEventListener("hashchange", route);
@@ -148,16 +172,16 @@ async function boot() {
   sync.subscribe(() => {
     if (sync.status().signIn && needsLogin(currentPath())) route();
   });
-  // Retry on app start and whenever the network comes back (PLAN § local-first).
-  window.addEventListener("online", () => void sync.drain());
   route();
-  void sync.drain();
-  void sync.refreshStats();
 }
 
 // After boot, so saving about 50 files never competes with the first paint. Whatever boot did:
 // if this release can't start, the next one still has to be able to arrive.
-void boot().finally(() => updates.start(updateBanner.render));
+void boot().finally(() => {
+  if (maySaveOffline({ hasAccess: auth.hasAccess(), path: currentPath() })) {
+    void updates.start(updateBanner.render);
+  }
+});
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void updates.check();
 });

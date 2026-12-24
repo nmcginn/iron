@@ -8,8 +8,9 @@ use uuid::Uuid;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
-    /// The stats `version` moved since it was read: someone else saved in between.
-    #[error("stats version changed")]
+    /// Someone else got there first: from `commit`, the stats `version` moved since it was
+    /// read; from `put_share`, another account holds the link.
+    #[error("a stored condition no longer holds")]
     Conflict,
     /// Anything else. The text goes to the logs only.
     #[error("{0}")]
@@ -51,6 +52,26 @@ pub trait Store: Send + Sync {
     async fn get_stats(&self, user: &str) -> Result<(Stats, u64), StoreError>;
 
     async fn get_workout(&self, user: &str, id: Uuid) -> Result<Option<StoredWorkout>, StoreError>;
+
+    /// The workout, and whether this user has turned its public link on (PLAN § Sharing).
+    async fn get_workout_with_share(
+        &self,
+        user: &str,
+        id: Uuid,
+    ) -> Result<Option<(StoredWorkout, bool)>, StoreError>;
+
+    /// Turns the public link for `id` on, pointing at this user's workout. Doing it again
+    /// changes nothing. [`StoreError::Conflict`] when another account holds the link. The
+    /// caller checks that the workout exists.
+    async fn put_share(&self, user: &str, id: Uuid) -> Result<(), StoreError>;
+
+    /// Turns the link off if it is this user's. With no link, or someone else's, there is
+    /// nothing to do and that is `Ok`.
+    async fn delete_share(&self, user: &str, id: Uuid) -> Result<(), StoreError>;
+
+    /// The workout behind a public link. `None` if it was never shared, is no longer shared,
+    /// or was deleted; callers can't tell which, and neither may the public.
+    async fn get_shared(&self, id: Uuid) -> Result<Option<StoredWorkout>, StoreError>;
 
     /// Up to `limit` workouts, newest id first (UUIDv7 ids sort by creation), starting
     /// strictly after `after` when given.

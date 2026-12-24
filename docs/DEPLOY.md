@@ -140,6 +140,9 @@ Tick each one on the real site:
   from there: Home appears and a workout can be logged and finished. It saves when the network is back.
 - [ ] After a later deploy, the open app shows "Update available." with a **Reload** button (within
   an hour of coming back to it, or on the next open), and never during a workout.
+- [ ] Share a workout (**Share** on its summary or in History) and open the link in a private window:
+  its stats and muscle map appear with no sign-in. Tap **Stop sharing** and reload the private window:
+  "This link doesn't work."
 
 If the last two assumptions turn out to be wrong, note it in a PR comment; the next night's session
 will fix the app.

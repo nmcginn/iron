@@ -24,6 +24,8 @@ import { formatDuration, formatVolume, formatWeight } from "./format.js";
  *   exerciseIds: string[],
  *   fun: string | null,
  * }} SummaryView  every field is plain JSON, so it can be cached as it is
+ * @typedef {"owner" | "visitor"} Voice who is reading: the person who did the workout, or
+ *   someone they shared it with
  */
 
 export const UNKNOWN_EXERCISE = "Unknown exercise";
@@ -62,33 +64,41 @@ export function recordDetail(hit) {
 /**
  * @param {Summary} summary
  * @param {number | null} previousBest
+ * @param {Voice} voice
  * @returns {string}
  */
-function comparisonText(summary, previousBest) {
-  if (previousBest === null) return "Nothing to compare against yet. This is your first benchmark.";
+function comparisonText(summary, previousBest, voice) {
+  const visitor = voice === "visitor";
+  if (previousBest === null) {
+    const nothing = "Nothing to compare against yet.";
+    return visitor ? nothing : `${nothing} This is your first benchmark.`;
+  }
   if (summary.is_volume_record) return `Previous best ${formatVolume(previousBest)}`;
-  if (summary.volume_lb === previousBest)
-    return `Matched your best (${formatVolume(previousBest)})`;
+  const best = `${visitor ? "their" : "your"} best (${formatVolume(previousBest)})`;
+  if (summary.volume_lb === previousBest) return `Matched ${best}`;
   // Floor, not round: 99.6% must never read as "100% of your best" when it isn't a tie.
   const percent = Math.floor((summary.volume_lb / previousBest) * 100);
-  return `${percent}% of your best (${formatVolume(previousBest)})`;
+  return `${percent}% of ${best}`;
 }
 
 /**
  * @param {Summary} summary
  * @param {Map<string, {name: string}>} catalogById
+ * @param {{voice?: Voice}} [options]
  * @returns {SummaryView}
  */
-export function summaryViewModel(summary, catalogById) {
+export function summaryViewModel(summary, catalogById, { voice = "owner" } = {}) {
   /** @param {string} id */
   const nameOf = (id) => catalogById.get(id)?.name ?? UNKNOWN_EXERCISE;
   const previousBest = summary.previous_best_volume_lb;
-  const headline = summary.is_volume_record ? "New volume record!" : "Workout saved";
+  // A visitor didn't save anything.
+  const done = voice === "visitor" ? "Workout complete" : "Workout saved";
+  const headline = summary.is_volume_record ? "New volume record!" : done;
   return {
     headline,
     isRecord: summary.is_volume_record,
     volumeLb: summary.volume_lb,
-    comparison: comparisonText(summary, previousBest),
+    comparison: comparisonText(summary, previousBest, voice),
     totals: {
       duration: formatDuration(summary.duration_s),
       sets: count(summary.set_count, "set", "sets"),

@@ -16,6 +16,17 @@ resource "aws_apigatewayv2_stage" "default" {
     throttling_burst_limit = 20
     throttling_rate_limit  = 10
   }
+
+  # Anyone on the internet can call this one. The table has 5 RCU for everybody, so a popular or
+  # abused link is cut off well before it uses up what saving a workout needs (D38).
+  #
+  # Naming the route by reference, not as text, makes OpenTofu create it before this setting.
+  # API Gateway refuses settings for a route key that doesn't exist yet.
+  route_settings {
+    route_key              = aws_apigatewayv2_route.shared.route_key
+    throttling_burst_limit = 10
+    throttling_rate_limit  = 2
+  }
 }
 
 resource "aws_apigatewayv2_integration" "api" {
@@ -48,11 +59,21 @@ resource "aws_apigatewayv2_authorizer" "jwt" {
   }
 }
 
-# The most specific route wins, so health stays open while everything else under /api needs a
-# valid token. Health lets the deploy smoke test and the app's reachability check run signed out.
+# The most specific route wins, so health and shared stay open while everything else under /api
+# needs a valid token. tests/js/infra-guard.test.js fails if any other route is opened.
+# Health lets the deploy smoke test and the app's reachability check run signed out.
 resource "aws_apigatewayv2_route" "health" {
   api_id             = aws_apigatewayv2_api.api.id
   route_key          = "GET /api/health"
+  target             = "integrations/${aws_apigatewayv2_integration.api.id}"
+  authorization_type = "NONE"
+}
+
+# A workout its owner has shared (PLAN § Sharing). GET only: turning a link on or off is
+# /api/workouts/{id}/share, which the proxy route below keeps behind a token.
+resource "aws_apigatewayv2_route" "shared" {
+  api_id             = aws_apigatewayv2_api.api.id
+  route_key          = "GET /api/shared/{id}"
   target             = "integrations/${aws_apigatewayv2_integration.api.id}"
   authorization_type = "NONE"
 }

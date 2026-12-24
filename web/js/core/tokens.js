@@ -1,5 +1,7 @@
 // What a stored sign-in looks like and when it needs refreshing. Pure: "now" is passed in.
 
+import { parseRoute } from "./routes.js";
+
 /** Refresh when the access token has less than this left (M11). */
 export const REFRESH_WITHIN_MS = 5 * 60 * 1000;
 
@@ -62,11 +64,13 @@ export function tokensFromReply(reply, nowMs, previous = null) {
 /**
  * Should the app show the sign-in screen instead of the one asked for? Never while a workout
  * is in progress: signing in is only needed to sync (M11), and a phone with no signal in a
- * garage must not be bounced away from the set the person is logging.
+ * garage must not be bounced away from the set the person is logging. Never for a shared workout
+ * either: whoever has the link may see it (PLAN § Sharing).
  * @param {{mode: string, signedIn: boolean, hasActiveWorkout: boolean, path: string}} s
  * @returns {boolean}
  */
 export function mustSignIn({ mode, signedIn, hasActiveWorkout, path }) {
   if (mode !== "cognito" || signedIn || hasActiveWorkout) return false;
-  return path !== "/login";
+  const { screen } = parseRoute(path);
+  return screen !== "login" && screen !== "share";
 }

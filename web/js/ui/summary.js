@@ -8,6 +8,7 @@
 import { summaryViewModel } from "../core/summary-view.js";
 import { h } from "./dom.js";
 import { pendingBanner } from "./pending.js";
+import { createSharePanel } from "./share-panel.js";
 import { createSummaryBody } from "./summary-body.js";
 
 /**
@@ -20,6 +21,9 @@ export function mountSummary(root, ctx, id) {
   const banner = pendingBanner(ctx);
   const body = h("div", { class: "summary" });
   const summaryBody = createSummaryBody(ctx);
+  // Always starts from Share, even if the link is already on: turning it on again is harmless, and
+  // the summary usually comes from the save, which doesn't say (PLAN § API).
+  const sharePanel = createSharePanel({ api: ctx.api, id });
   let unmounted = false;
   let view = ctx.store.loadSummaryView(id);
   let lookup = /** @type {"idle" | "running" | "failed"} */ ("idle");
@@ -73,7 +77,7 @@ export function mountSummary(root, ctx, id) {
       ];
     } else {
       summaryBody.update(view);
-      content = [h("p", { class: "saved" }, "Saved ✓"), summaryBody.el];
+      content = [h("p", { class: "saved" }, "Saved ✓"), summaryBody.el, sharePanel.el];
     }
     body.replaceChildren(
       ...content,

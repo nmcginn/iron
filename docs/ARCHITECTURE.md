@@ -2,7 +2,7 @@
 
 ## Shape
 
-*As of M14 and M16, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
+*As of M14, M16 and M17, with later milestones marked. Update in every PR that adds, moves, or removes a module.*
 
 ```
 Cargo.toml                    workspace (edition 2024, lints, size-optimised release profile, `s` + thin LTO)
@@ -17,10 +17,10 @@ crates/
     src/summary.rs            summarize(): Summary, RecordHit, PerExercise
   tetsu-api/
     src/lib.rs                router(AppState { version, auth, store }); GET /api/health
-    src/routes.rs             stats and workout handlers per PLAN § API; the fast path vs rebuild save (D23)
+    src/routes.rs             stats, workout and sharing handlers per PLAN § API; the fast path vs rebuild save (D23); `get_shared` is the one that takes no user (M17)
     src/error.rs              ApiError: status + `{"error": …}` body for every failure
     src/auth.rs               AuthMode and the UserId extractor: Dev bearer (local only) | API Gateway JWT claims
-    src/store.rs              Store trait (load, get_*, list, all_workouts, atomic commit), StoreError
+    src/store.rs              Store trait (load, get_*, list, all_workouts, atomic commit, the share link calls of M17), StoreError
     src/memory.rs             MemoryStore (tests, make run), with a commit counter and forced conflicts
     tests/api.rs              every route and status code through the real router (oneshot)
     src/dynamo.rs             DynamoStore, the only AWS SDK user; pure item marshalling, commit request and cancellation mapping, tested without a client (M8, D26)
@@ -38,11 +38,11 @@ web/                          served as-is; no build step
   data/exercises.json         generated catalog, committed (M2)
   data/instructions.json      generated English steps, lazily loaded (M2)
   js/main.js                  boot, `ctx` and the hash router (M5; sets body[data-ready])
-  js/core/                    pure: workout, search, format, backoff, uuid7 (M4); pending (save outcomes, M5); regions (M2), version; muscles (M6); fun, summary-view (M7); pkce, tokens (M11); routes, history-view (M13); updates (when to offer a new release, M14)
+  js/core/                    pure: workout, search, format, backoff, uuid7 (M4); pending (save outcomes, M5); regions (M2), version; muscles (M6); fun, summary-view (M7); pkce, tokens (M11); routes, history-view (M13); updates (when to offer a new release, M14, and who gets the app saved offline, M17); share (sharing's rules and words, M17)
   js/io/                      store.js (localStorage adapter, M4; sessionStorage cache of the last summary view, M7); api.js (fetch + auth header), sync.js (pending queue + retry), catalog.js (M5); auth.js (Cognito sign-in, token refresh; M11); updates.js (registers sw.js, notices and applies a new release; M14)
-  js/ui/                      dom.js (h, btn), home, workout, picker, pending (banner), summary (which state to show, M5), summary-body (the summary itself, for any screen that has one, M16); bodymap, body-data (M6); login (M11); history, history-detail, history-row, confirm (the ask-before-deleting panel), slot (which workout the workout screen and picker work on: in progress or being edited) (M13); update-banner (M14)
+  js/ui/                      dom.js (h, btn), home, workout, picker, pending (banner), summary (which state to show, M5), summary-body (the summary itself, for any screen that has one, M16); bodymap, body-data (M6); login (M11); history, history-detail, history-row, confirm (the ask-before-deleting panel), share-panel (Share, Send, Copy and Stop, on the summary and history-detail) and share (the public page) (M17); slot (which workout the workout screen and picker work on: in progress or being edited) (M13); update-banner (M14)
 tests/
-  js/                         node --test: core units, boundary, budget, catalog, infra-guard (M9), deploy and write-config (M12: workflow, runbook and .tf names agree), pwa and updates (M14)
+  js/                         node --test: core units, boundary, budget, catalog, infra-guard (M9; also pins the open API routes, M17), deploy and write-config (M12: workflow, runbook and .tf names agree), pwa and updates (M14)
   e2e/                        Playwright specs against tetsu-local; fixtures.js gives each test its own dev user (M5); release-server.js plays the deployed site, stamped and able to publish a new release (M14)
 tools/                        build-catalog.mjs + catalog-lib.mjs (M2; `make catalog`); write-config.mjs + write-config-lib.mjs (M12; deploy-time web/config.js from tofu outputs); write-version.mjs + write-version-lib.mjs (deploy-time version stamp) and render-icons.mjs (`make icons`) (M14)
 infra/
@@ -73,11 +73,11 @@ Run `make check`. The suite needs no credentials and no network. That is a prope
 - **Rust API tests:** handlers through `tower::ServiceExt::oneshot` on `MemoryStore`, covering every status code, user isolation, idempotent PUT, pagination and dev-auth rejection in API Gateway mode.
 - **Rust adapter tests:** DynamoDB item marshalling round trips and conditional-write request building, as pure functions. The pre-sign-up allowlist decision is a pure function too.
 - **JS unit tests (`node --test`):** workout actions, pre-fill, finish filtering, search ranking and speed, muscle load, formatting, backoff, PKCE (RFC 7636 vector), summary view model and `funEquivalent`.
-- **Guard tests:** core boundary grep, CSS and catalog size budgets (no JS cap, D28), catalog invariants, infra cost guard (forbidden resource types), and that the service-worker precache list names every file in `web/`.
-- **E2E (Playwright, 380×800 and 1280×800):** run against `tetsu-local`. Covers the full workout flow, reload restore, flaky-save retry, offline finish, muscle map highlights, summary, history, sign-in, and the installed app offline and across an update. Cognito is stubbed with `page.route`. Screenshots go to `test-results/`.
+- **Guard tests:** core boundary grep, CSS and catalog size budgets (no JS cap, D28), catalog invariants, infra cost guard (forbidden resource types), the exact list of API routes open without a token, and that the service-worker precache list names every file in `web/`.
+- **E2E (Playwright, 380×800 and 1280×800):** run against `tetsu-local`. Covers the full workout flow, reload restore, flaky-save retry, offline finish, muscle map highlights, summary, history, sign-in, sharing (the visitor is a second browser context with no tokens), and the installed app offline and across an update. Cognito is stubbed with `page.route`. Screenshots go to `test-results/`.
 - **Infra:** `tofu fmt -check`, `tofu validate`, and `tofu test` with `mock_provider "aws"` asserting free-tier and security properties.
 
 ## Errors
 
 - **Rust:** `thiserror` enums at module boundaries: `ValidationError` in core, `StoreError` in the store, and `ApiError` in the API, which maps to status codes. Every `ApiError` renders as `{"error": "<message>"}`, written for the person holding the phone. Internal details (AWS error codes, stack traces) go to the logs, never to the response. No `unwrap`, `expect` or `panic!` outside tests.
-- **Browser:** io functions return `{ok: true, value} | {ok: false, error: {kind, message}}` rather than throwing across the io/ui boundary. `kind` is one of `offline`, `auth`, `invalid`, `server`, or `storage` (the phone's own storage is full or blocked). UI messages say what happened and what will happen next ("You're offline. Your workout is safe on this phone and will sync automatically.").
+- **Browser:** io functions return `{ok: true, value} | {ok: false, error: {kind, message}}` rather than throwing across the io/ui boundary. `kind` is one of `offline`, `auth`, `invalid`, `server`, or `storage` (the phone's own storage is full or blocked). UI messages say what happened and what will happen next ("You're offline. Your workout is safe on this phone and will sync automatically."). A visitor to a shared link has no workout on this phone, so that screen, `main.js` when it fails there, and the public route's errors use their own words (`core/share.js`, `ApiError::DeadLink`).

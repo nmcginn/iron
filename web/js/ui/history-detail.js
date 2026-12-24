@@ -1,4 +1,4 @@
-// #/history/<id>: one past workout, with Edit, Repeat and Delete.
+// #/history/<id>: one past workout, with Edit, Repeat, Share and Delete.
 //
 // If an edit of it is still in the save queue, that copy is what is shown and what Edit and Repeat
 // work from: it is newer than anything the server has.
@@ -12,6 +12,7 @@ import { createConfirm } from "./confirm.js";
 import { btn, h } from "./dom.js";
 import { loadFailed } from "./history-row.js";
 import { pendingBanner } from "./pending.js";
+import { createSharePanel } from "./share-panel.js";
 
 /**
  * @typedef {import("../core/workout.js").Workout} Workout
@@ -30,9 +31,17 @@ export function mountHistoryDetail(root, ctx, id) {
   const error = h("p", { class: "notice notice-error", role: "alert", hidden: true });
   const body = h("div", { class: "detail" });
   let unmounted = false;
-  let stored = /** @type {{workout: Workout, summary: Summary} | null} */ (null);
+  let stored = /** @type {{workout: Workout, summary: Summary, shared: boolean} | null} */ (null);
   let loadError = /** @type {import("../io/api.js").ApiError | null} */ (null);
   let deleting = false;
+  const sharePanel = createSharePanel({
+    api: ctx.api,
+    id,
+    onChange(shared) {
+      if (stored) stored = { ...stored, shared };
+      render();
+    },
+  });
 
   /** @param {string} message */
   function showError(message) {
@@ -47,8 +56,10 @@ export function mountHistoryDetail(root, ctx, id) {
     render();
     const res = await ctx.api.getWorkout(id);
     if (unmounted) return;
-    if (res.ok) stored = res.value;
-    else loadError = res.error;
+    if (res.ok) {
+      stored = res.value;
+      sharePanel.setShared(res.value.shared);
+    } else loadError = res.error;
     render();
   }
 
@@ -131,8 +142,14 @@ export function mountHistoryDetail(root, ctx, id) {
     });
   }
 
-  /** @param {Workout} workout @param {Summary | null} summary @param {boolean} waiting */
-  function detail(workout, summary, waiting) {
+  /**
+   * @param {Workout} workout
+   * @param {Summary | null} summary
+   * @param {{waiting?: boolean, shared?: boolean | null}} state `waiting`: a save of it is on its
+   *   way. `shared`: is the link on, or null when it can't be shared because the server doesn't
+   *   have this version yet
+   */
+  function detail(workout, summary, { waiting = false, shared = null }) {
     const v = workoutDetailView(workout, summary, ctx.byId);
     const draft = ctx.store.loadEditing();
     const resume = draft?.changed && draft.id === id;
@@ -142,7 +159,15 @@ export function mountHistoryDetail(root, ctx, id) {
       h("h2", { class: "headline" }, v.date),
       h("p", { class: "dim" }, v.time),
       v.volume ? h("p", { class: "volume" }, v.volume) : null,
-      v.isRecord ? h("p", null, h("span", { class: "badge" }, "Volume record")) : null,
+      v.isRecord || shared
+        ? h(
+            "p",
+            { class: "row" },
+            v.isRecord ? h("span", { class: "badge" }, "Volume record") : null,
+            // Up here too, because the panel can be a long way down.
+            shared ? h("span", { class: "badge" }, "Shared") : null,
+          )
+        : null,
       h("p", { class: "totals" }, h("span", null, v.duration), h("span", null, v.sets)),
       v.notes ? h("p", { class: "notice detail-notes" }, v.notes) : null,
       ...v.exercises.map((e) =>
@@ -166,6 +191,7 @@ export function mountHistoryDetail(root, ctx, id) {
       ),
       btn("btn-primary btn-big", "Repeat", () => onRepeat(workout)),
       btn("btn-secondary btn-block", resume ? "Continue editing" : "Edit", () => onEdit(workout)),
+      shared === null ? null : sharePanel.el,
       // A delete could overtake a save that is on its way, and the save would then bring it back.
       waiting ? h("p", { class: "dim" }, "You can delete this once your edit is saved.") : del,
     ];
@@ -176,8 +202,8 @@ export function mountHistoryDetail(root, ctx, id) {
     const item = queued();
     /** @type {(Node | null)[]} */
     let content;
-    if (item) content = detail(item.workout, null, !item.failed);
-    else if (stored) content = detail(stored.workout, stored.summary, false);
+    if (item) content = detail(item.workout, null, { waiting: !item.failed });
+    else if (stored) content = detail(stored.workout, stored.summary, { shared: stored.shared });
     else if (loadError) content = [loadFailed(loadError, () => void load())];
     else content = [h("p", { class: "dim", role: "status" }, "Loading…")];
     body.replaceChildren(...content.filter((n) => n !== null));

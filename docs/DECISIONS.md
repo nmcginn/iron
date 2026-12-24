@@ -286,3 +286,12 @@ The maintainer asked for it in issue #22 and settled the open points on 2026-12-
 - **`ui/summary-body.js` draws the summary and `ui/summary.js` decides when.** Saving, offline, failed, "Saved ✓" and Done belong to the person who logged the workout. Everything else is the same for a visitor to a shared link, so M17 uses the same function.
 - **A redraw with the same view does nothing.** Sync events redraw the summary, and the ones right after a save used to replace the volume while it was still counting up, which jumped it to the final number. Now the count-up finishes and the map isn't touched.
 - **The cached view keeps exercise ids, not the muscle load,** so its key is now `tetsu.summary.v2` (this replaces D30's v1). The colours are worked out from the catalog each time.
+
+### 40. Sharing details (M17)
+
+- **The app's start-up sync waits until a visitor leaves the shared page.** Opening a link must not change anything on the phone (PLAN § Sharing), and start-up normally saves the queue, refreshes the stats and may refresh or drop the sign-in. A waiting workout stays queued, and saves as soon as any other screen opens.
+- **A link that can't be a workout id is called dead without asking the server,** and everything under `#/share` is the share screen. Otherwise a link cut short in a chat would show a stranger the sign-in page.
+- **History shows a "Shared" badge at the top as well as the panel,** which can be a long way down.
+- **`infra-guard` reads every route in `infra/` and fails if one other than health and shared is open.** `tofu test` can only check resources it names, so it would miss a new one.
+- **The stage names the shared route by reference,** which is what makes OpenTofu create the route before its throttle.
+- **Accepted: a refused (4xx) edit hides the sharing controls,** because the task offers no Share while an edit is unsaved. To stop sharing such a workout, the owner has to delete it.

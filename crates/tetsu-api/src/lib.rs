@@ -54,7 +54,8 @@ async fn health(State(state): State<AppState>) -> Json<Health> {
     })
 }
 
-/// The whole `/api` surface. No auth is needed for `/api/health` (PLAN § API).
+/// The whole `/api` surface. Every route needs a user except `GET /api/health` and
+/// `GET /api/shared/{id}` (PLAN § API).
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(health))

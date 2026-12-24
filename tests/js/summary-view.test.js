@@ -80,6 +80,43 @@ test("equalling your best is a tie, not a record and not 100%", () => {
   assert.equal(view.comparison, "Matched your best (15,000 lb)");
 });
 
+test("a visitor reads about someone else's workout: every comparison says their, never your", () => {
+  /** @param {Record<string, any>} over */
+  const seen = (over) => {
+    const v = summaryViewModel(summary(over), catalog, { voice: "visitor" });
+    return [v.headline, v.comparison];
+  };
+  assert.deepEqual(seen({ is_volume_record: true, previous_best_volume_lb: 11200 }), [
+    "New volume record!",
+    "Previous best 11,200 lb",
+  ]);
+  assert.deepEqual(seen({ volume_lb: 15000 }), [
+    "Workout complete",
+    "Matched their best (15,000 lb)",
+  ]);
+  // 14,940 / 15,000 = 99.6%: must not read as 100%.
+  assert.deepEqual(seen({ volume_lb: 14940 }), [
+    "Workout complete",
+    "99% of their best (15,000 lb)",
+  ]);
+  assert.deepEqual(seen({ previous_best_volume_lb: null }), [
+    "Workout complete",
+    "Nothing to compare against yet.",
+  ]);
+});
+
+test("only the words differ for a visitor: the numbers, records and map are the owner's", () => {
+  const s = summary({
+    firsts: ["0042"],
+    records: [{ exercise_id: "0007", kind: "heaviest", value: 120, previous: 110 }],
+  });
+  const strip = (/** @type {any} */ v) => ({ ...v, headline: "", comparison: "" });
+  assert.deepEqual(
+    strip(summaryViewModel(s, catalog, { voice: "visitor" })),
+    strip(summaryViewModel(s, catalog)),
+  );
+});
+
 test("all four record kinds are worded for a lifter", () => {
   const view = summaryViewModel(
     summary({
