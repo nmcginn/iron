@@ -24,7 +24,8 @@ const RECENT = 3;
  */
 export function mountHome(root, ctx) {
   ctx.historyPlace = null; // opening History from here starts at the top
-  ctx.search = null; // and so does the picker
+  ctx.progressPlace = null; // and so does Progress
+  ctx.search = null; // and the picker
   ctx.routineDraft = null; // and a routine that wasn't saved is gone
   const active = ctx.store.loadActive();
   const draft = ctx.store.loadEditing();

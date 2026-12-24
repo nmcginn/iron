@@ -104,12 +104,13 @@ test("the detail shows each set, the times, and the stored records as badges", (
   assert.equal(v.isRecord, true);
   assert.deepEqual(v.exercises, [
     {
+      id: "0007",
       name: "Cable Lateral Raise",
       sets: ["102.3 lb × 12", "100 lb × 1"],
       badges: ["Heaviest 102.3 lb (prev 100 lb)", "Volume 1,327.6 lb (prev 1,000 lb)"],
     },
-    { name: "Push-Up", sets: ["13 reps"], badges: ["First time"] },
-    { name: "Unknown exercise", sets: ["1 rep"], badges: [] },
+    { id: "0033", name: "Push-Up", sets: ["13 reps"], badges: ["First time"] },
+    { id: "9999", name: "Unknown exercise", sets: ["1 rep"], badges: [] },
   ]);
 });
 
@@ -118,6 +119,7 @@ test("in kilograms, every weight and volume on the history screens is converted"
   const v = workoutDetailView(workout, summary, catalog, "kg", GB);
   assert.equal(v.volume, "602 kg"); // 1,327.6 lb is 602.19
   assert.deepEqual(v.exercises[0], {
+    id: "0007",
     name: "Cable Lateral Raise",
     sets: ["46.4 kg × 12", "45.4 kg × 1"],
     badges: ["Heaviest 46.4 kg (prev 45.4 kg)", "Volume 602 kg (prev 454 kg)"],

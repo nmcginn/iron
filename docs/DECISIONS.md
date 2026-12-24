@@ -376,6 +376,14 @@ The details below are *planning defaults*: chosen while writing the tasks, witho
 - **Accepted: a workout that started more than a day after its id was made can be left out.** The key range relies on the two times being close, and the app always makes both at Start.
 - **Accepted: sets of a deleted exercise count for no muscle,** because nobody knows any more which ones it worked. They still count in the volume.
 
+### 49. Progress for one exercise (M24)
+
+- **In a mixed year, a workout with no value for the measure is left out, and the screen says how many were.** As a 0 it would look like the worst day of the year.
+- **Points are placed by day, from the first workout to the last,** not over the whole year. With a full year, someone's first month would be squeezed into a twelfth of a phone screen. Two workouts on one day are one above the other.
+- **The axis fits the values and doesn't start at 0,** because a year's progress is often a tenth of the weight. Its steps are never smaller than 1, so a difference of 0.1 doesn't look like a cliff.
+- **Records come from the phone's copy, which is fetched again if it is missing or older than the points.** If that fails they still never show less than the line does. With no copy at all there are none, because the year's best may not be the best ever.
+- **Back goes to the past workout if that is where the tap was, and otherwise to Progress,** at the same place on the page. After a reload it is always Progress.
+
 ### 50. Export (M25)
 
 - **The CSV holds notes and names exactly as typed,** even one that starts with `=`, `+`, `-` or `@`, which a spreadsheet may take for a formula. The usual cure is a `'` in front, which changes the data for every other reader, and "- shoulder sore" is an ordinary note. The danger it guards against is someone else's text in your file. Here the only author is the person whose file it is.

@@ -1,19 +1,22 @@
-// #/progress: volume per week, and sets per muscle for one week (PLAN § Progress).
+// #/progress: volume per week, sets per muscle for one week, and the exercises that have a chart of
+// their own (PLAN § Progress).
 
-import { formatNumber, formatVolume, formatWeek, volumeToUnit } from "../core/format.js";
+import { exerciseName } from "../core/custom-exercises.js";
+import { formatDay, formatNumber, formatVolume, formatWeek, volumeToUnit } from "../core/format.js";
 import {
   addWeeks,
   CHART_WEEKS,
+  exercisesDone,
   PROGRESS_WEEKS,
   weeklySets,
   weeklyVolume,
   weekStart,
 } from "../core/progress.js";
+import { exercisePath } from "../core/routes.js";
 import { count } from "../core/summary-view.js";
 import { barChart, rowBar } from "./chart.js";
 import { h } from "./dom.js";
-import { loadFailed } from "./history-row.js";
-import { pendingBanner } from "./pending.js";
+import { mountProgressPage } from "./progress-page.js";
 
 /** @typedef {import("../core/progress.js").ProgressPoint} ProgressPoint */
 
@@ -24,20 +27,16 @@ import { pendingBanner } from "./pending.js";
  */
 export function mountProgress(root, ctx) {
   const { unit } = ctx.store.loadPrefs();
-  const banner = pendingBanner(ctx);
-  const uncounted = h("p", { class: "dim" }, "What isn't saved yet isn't counted here.");
-  const body = h("div", null);
-  let unmounted = false;
-  let points = /** @type {ProgressPoint[] | null} */ (null);
-  let error = /** @type {import("../io/api.js").ApiError | null} */ (null);
-  let weeksBack = 0; // which week the muscles are for: 0 is this one
+  // Coming back from an exercise puts you where you were, not at the top (Home forgets the place).
+  const place = ctx.progressPlace;
+  let weeksBack = place?.weeksBack ?? 0; // which week the muscles are for: 0 is this one
 
   const thisWeek = () => weekStart(ctx.now());
   /** @param {string} week */
   const weekText = (week) => (week === thisWeek() ? "This week" : formatWeek(week));
 
-  /** @param {ProgressPoint[]} all */
-  function volumeSection(all) {
+  /** @param {ProgressPoint[]} all @param {number} width */
+  function volumeSection(all, width) {
     const weeks = weeklyVolume(all, { weeks: CHART_WEEKS, now: ctx.now() }).map((w) => ({
       value: volumeToUnit(w.volume_lb, unit),
       name: weekText(w.week),
@@ -51,7 +50,7 @@ export function mountProgress(root, ctx) {
       weeks.some((w) => w.value > 0) &&
         barChart({
           bars: weeks.map((w) => ({ value: w.value, title: `${w.name}: ${w.amount}` })),
-          width: body.clientWidth,
+          width,
           number: formatNumber,
           from: weeks[0]?.name ?? "",
           to: weeks.at(-1)?.name ?? "",
@@ -122,46 +121,47 @@ export function mountProgress(root, ctx) {
     );
   }
 
-  function draw() {
-    uncounted.hidden = ctx.store.loadPending().length === 0;
-    if (error) body.replaceChildren(loadFailed(error, () => void load()));
-    else if (!points) body.replaceChildren(h("p", { class: "dim", role: "status" }, "Loading…"));
-    else if (points.length === 0) {
-      body.replaceChildren(
-        h("p", { class: "dim" }, "Nothing to show yet. Finish a workout and it will show up here."),
-      );
-    } else body.replaceChildren(volumeSection(points), musclesSection(points));
+  /** @param {ProgressPoint[]} all */
+  function exercisesSection(all) {
+    return h(
+      "section",
+      null,
+      h("h2", null, "Exercises"),
+      h(
+        "p",
+        { class: "dim" },
+        "Everything you did in the last 52 weeks. Tap one to see its chart.",
+      ),
+      exercisesDone(all).map((e) =>
+        h(
+          "a",
+          { class: "history-row", href: `#${exercisePath(e.exercise_id)}` },
+          h("strong", null, exerciseName(e.exercise_id, ctx.byId)),
+          h("span", { class: "dim" }, formatDay(e.started_at)),
+        ),
+      ),
+    );
   }
 
-  /** What is on screen stays until the new numbers are here. */
-  async function load() {
-    error = null;
-    if (!points) draw();
-    const res = await ctx.progress.load();
-    if (unmounted) return;
-    points = res.ok ? res.value : null;
-    error = res.ok ? null : res.error;
-    draw();
-  }
-
-  root.replaceChildren(
-    h(
-      "header",
-      { class: "bar" },
-      h("h1", null, "Progress"),
-      h("a", { class: "btn btn-secondary", href: "#/" }, "Home"),
-    ),
-    banner.el,
-    uncounted,
-    body,
-  );
-  void load();
-  const offSaved = ctx.sync.onSaved(() => void load());
-  const offExercises = ctx.customExercises.subscribe(draw);
+  const unmount = mountProgressPage(root, ctx, {
+    title: () => "Progress",
+    back: { label: "Home", path: "/" },
+    content: (points, { width }) =>
+      points.length === 0
+        ? [
+            h(
+              "p",
+              { class: "dim" },
+              "Nothing to show yet. Finish a workout and it will show up here.",
+            ),
+          ]
+        : [volumeSection(points, width), musclesSection(points), exercisesSection(points)],
+    onFirstDraw() {
+      if (place) window.scrollTo(0, place.scrollY);
+    },
+  });
   return () => {
-    unmounted = true;
-    offSaved();
-    offExercises();
-    banner.destroy();
+    ctx.progressPlace = { weeksBack, scrollY: window.scrollY };
+    unmount();
   };
 }

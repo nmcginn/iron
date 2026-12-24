@@ -55,6 +55,7 @@ h1 {
   margin: var(--space-3) 0;
   color: var(--accent);
   font-size: 1.5rem;
+  overflow-wrap: anywhere;
 }
 
 h2 {
@@ -619,6 +620,7 @@ textarea,
   border-bottom: 1px solid var(--border);
   color: var(--text);
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 .history-volume {
@@ -629,7 +631,6 @@ textarea,
 
 .history-notes {
   grid-column: 1 / -1;
-  overflow-wrap: anywhere;
 }
 
 .detail-notes {
@@ -638,8 +639,14 @@ textarea,
 }
 
 .detail-card h2 {
-  margin: var(--space-2) 0;
+  margin: 0;
   overflow-wrap: anywhere;
+}
+
+.detail-card a {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch-min);
 }
 
 .detail-sets {
@@ -704,6 +711,12 @@ textarea,
 
 .chart-bar {
   fill: var(--accent);
+}
+
+.chart-path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
 }
 
 .chart-hit {

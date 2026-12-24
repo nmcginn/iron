@@ -44,19 +44,6 @@ Every task here also does these, so they aren't repeated below:
 - Keep `web/css/app.css` under 15 KB. It was 11.4 KB when these were planned, and all eight tasks share what is left. Reuse existing classes first. If a task can't fit, ask an open question; don't raise the cap.
 - Check every new screen and control at 320, 380 and 1280 px.
 
-### M24: Progress for one exercise
-
-- [ ] **A chart of one exercise over the last year, reached from Progress and from a workout's page.**
-  *Needs:* M23. Contracts: PLAN § Progress.
-
-  - `core/progress.js`: `exerciseSeries(points, exerciseId)` returns `{ measure: "e1rm" | "heaviest" | "reps", points }`, choosing the measure by PLAN's rule.
-  - `#/progress/<exerciseId>` in `core/routes.js` and new `ui/progress-exercise.js`: the line, the same numbers as a list, newest first, and the all-time records from the cached stats.
-  - `ui/progress.js` gains a list of the exercises done in that year, most recent first. Exercise names on `#/history/<id>` link here.
-
-  *Acceptance:*
-  - Node: each measure's rule, including an exercise done only at 13 reps or more, a bodyweight one, and one that is mixed. One point. Two on the same day.
-  - Playwright: from Progress and from history. An exercise never done says so. A deleted custom exercise is titled "Deleted exercise". One point draws a dot, not an empty chart. The points are placed by date, not evenly.
-
 ### M26: Light theme
 
 - [ ] **The app follows the phone's light or dark setting.**
@@ -105,6 +92,7 @@ Every task here also does these, so they aren't repeated below:
 - **M23: Progress.** `#/progress` shows volume per week for the last 12 weeks and sets per muscle for any week of the last 52, from one small point per workout (`GET /api/progress`) (D48).
 - **M25: Export your data.** Settings makes a CSV and a JSON file of everything a person has, with what this phone hasn't saved yet in them: `GET /api/export`, `core/export.js`, and `ui/export-panel.js`, which shares on a phone and downloads on a computer (D50).
 - **M20: Exercise instructions.** A **How to** button in the picker and on the workout card opens an exercise's steps in place, from `data/instructions.json`, fetched on the first tap and there offline in the installed app (D45).
+- **M24: Progress for one exercise.** `#/progress/<exercise id>` draws an exercise's year as a line, with the same numbers as a list and its all-time records. Reached from a list on Progress and from the names on a past workout (D49).
 
 ---
 

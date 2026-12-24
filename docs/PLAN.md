@@ -41,7 +41,7 @@ The maintainer and one or two friends, in a home gym, holding a phone in one han
 | `#/share/<id>` | One shared workout, read-only, for anyone with the link. The only screen besides `#/login` that works signed out (M17, § Sharing). |
 | `#/settings` | Rest length (M19), pounds or kilograms (M21) and **Export data** (M25). Linked from Home. |
 | `#/routine/<id>` | Make, change or delete a routine (M22, § Routines). `…/add` is its exercise picker, and `…/add/new` and `…/add/<c_uuid>` its exercise form. |
-| `#/progress` | Volume per week, and sets per muscle for one week (M23, § Progress). |
+| `#/progress` | Volume per week, sets per muscle for one week (M23, § Progress), and the exercises done in the year (M24). |
 | `#/progress/<exercise id>` | One exercise over the last year (M24). |
 | `#/login` | Sign-in landing page (Cognito managed login with Google). |
 

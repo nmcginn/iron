@@ -22,6 +22,7 @@ import { mountHome } from "./ui/home.js";
 import { mountLogin } from "./ui/login.js";
 import { mountPicker } from "./ui/picker.js";
 import { mountProgress } from "./ui/progress.js";
+import { mountProgressExercise } from "./ui/progress-exercise.js";
 import { mountSettings } from "./ui/settings.js";
 import { mountRoutineForm } from "./ui/routine-form.js";
 import { mountShare } from "./ui/share.js";
@@ -48,11 +49,14 @@ import { mountWorkout } from "./ui/workout.js";
  *   scrollTo: string | null,
  *   search: {query: string, equipment: string} | null,
  *   historyPlace: {count: number, scrollY: number} | null,
+ *   progressPlace: {weeksBack: number, scrollY: number} | null,
+ *   cameFrom: string,
  *   routineDraft: import("./ui/slot.js").RoutineDraft | null,
  * }} Ctx
  *   `catalog` and `byId` hold the built-in exercises and this person's own. They are replaced when
  *   those change, so read them from `ctx` each time. `search` is what the picker was looking for,
- *   for the exercise form to start from and to come back to.
+ *   for the exercise form to start from and to come back to. `cameFrom` is the path of the screen
+ *   before this one, or "" for the first.
  */
 
 const root = /** @type {HTMLElement} */ (document.getElementById("app"));
@@ -107,6 +111,8 @@ async function boot() {
     scrollTo: null,
     search: null,
     historyPlace: null,
+    progressPlace: null,
+    cameFrom: "",
     routineDraft: null,
   };
   // First to subscribe, so by the time a screen hears of a change, `ctx` has it.
@@ -155,6 +161,8 @@ async function boot() {
         return mountSettings(root, ctx);
       case "progress":
         return mountProgress(root, ctx);
+      case "progress-exercise":
+        return mountProgressExercise(root, ctx, exerciseId);
       case "routine":
         return mountRoutineForm(root, ctx, id);
       case "routine-picker":
@@ -188,6 +196,7 @@ async function boot() {
 
   /** @type {() => void} */
   let unmount = () => {};
+  let shown = "";
   function route() {
     unmount();
     unmount = () => {};
@@ -197,6 +206,8 @@ async function boot() {
       location.replace("#/login"); // hashchange runs route() again
       return;
     }
+    if (path !== shown) ctx.cameFrom = shown;
+    shown = path;
     try {
       unmount = mount(parseRoute(path));
     } catch (err) {
