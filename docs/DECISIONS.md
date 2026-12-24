@@ -375,3 +375,11 @@ The details below are *planning defaults*: chosen while writing the tasks, witho
 - **A workout still waiting to save isn't in the totals, and the screen says so.** Adding it on the phone would mean working out volume in a second place. The totals update by themselves once it saves.
 - **Accepted: a workout that started more than a day after its id was made can be left out.** The key range relies on the two times being close, and the app always makes both at Start.
 - **Accepted: sets of a deleted exercise count for no muscle,** because nobody knows any more which ones it worked. They still count in the volume.
+
+### 50. Export (M25)
+
+- **The CSV holds notes and names exactly as typed,** even one that starts with `=`, `+`, `-` or `@`, which a spreadsheet may take for a formula. The usual cure is a `'` in front, which changes the data for every other reader, and "- shoulder sore" is an ordinary note. The danger it guards against is someone else's text in your file. Here the only author is the person whose file it is.
+- **The CSV starts with a byte order mark.** Excel needs it to read UTF-8, and iPhones type curly quotes. A script that minds can use the JSON.
+- **A phone gets the share sheet and a computer a plain download,** told apart by touch being the main way to point. A Mac's share sheet has nothing that saves a file. If the browser refuses to share the file, which `canShare` can't predict, it is downloaded.
+- **The phone notes what is waiting before it asks the server.** A workout saved while the answer is on its way leaves the queue and can be missing from the answer, so looking afterwards would lose it. The server's read is strongly consistent for the same reason, at twice the capacity: a few years of workouts still fit in the table's saved-up burst.
+- **One unreadable item means no file,** and the message says so. A backup with a gap would be found out only when it is needed.

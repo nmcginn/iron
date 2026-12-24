@@ -3,6 +3,7 @@
 import { formatClock } from "../core/format.js";
 import { REST_CHOICES_S } from "../core/prefs.js";
 import { h } from "./dom.js";
+import { createExportPanel } from "./export-panel.js";
 
 /** @typedef {import("../core/prefs.js").Prefs} Prefs */
 
@@ -74,6 +75,7 @@ export function mountSettings(root, ctx) {
       onSaved: ctx.store.clearSummaryViews,
     }),
     h("p", { class: "dim" }, "These choices stay on this phone."),
+    createExportPanel(ctx),
   );
   return () => {};
 }

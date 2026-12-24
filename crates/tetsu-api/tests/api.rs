@@ -14,8 +14,8 @@ use axum::{
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tetsu_api::{
-    AppState, AuthMode, Change, Loaded, MemoryStore, Shared, Store, StoreError, StoredWorkout,
-    router,
+    AppState, AuthMode, Change, Export, Loaded, MemoryStore, Shared, Store, StoreError,
+    StoredWorkout, router,
 };
 use tetsu_core::{CustomExercise, ExerciseId, Routine, Stats, Workout};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -210,6 +210,7 @@ async fn every_route_but_health_and_shared_needs_a_user() {
             None,
         ),
         (Method::GET, "/api/routines".to_owned(), None),
+        (Method::GET, "/api/export".to_owned(), None),
         (
             Method::PUT,
             format!("/api/routines/{}", id(1)),
@@ -1556,6 +1557,62 @@ async fn progress_with_a_missing_or_malformed_since_is_400_and_says_what_it_shou
     }
 }
 
+// ---------- export ----------
+
+#[tokio::test]
+async fn an_export_holds_everything_the_person_has_and_nothing_else() {
+    let api = api();
+    let nothing = json!({"workouts": [], "custom_exercises": [], "routines": []});
+    let res = api.get("/api/export").await;
+    assert_eq!(res.status, 200);
+    assert_eq!(res.json(), nothing, "an empty account is not a 404");
+
+    // More workouts than one page of history, one of them shared.
+    let mut logged = Vec::new();
+    for n in 1..=60 {
+        let mut w = workout(n, 1, &[]);
+        // Whole pounds come back as `0`, not `0.0`.
+        w["exercises"][0]["sets"] =
+            json!([{"weight_lb": 102.5, "reps": 12}, {"weight_lb": 0, "reps": 13}]);
+        w["notes"] = json!("felt, \"strong\"\n重い");
+        assert_eq!(api.put(&w).await.status, 200);
+        logged.push(w);
+    }
+    assert_eq!(api.share_as(ME, 1).await.status, 204);
+    api.put_exercise_as(ME, &exercise(1, "Belt Squat")).await;
+    api.put_routine_as(ME, &routine(1, "Push day")).await;
+    // Someone else's, one of them under the same id.
+    let mut theirs = workout(1, 2, &[(45.5, 1)]);
+    theirs["notes"] = json!("theirs");
+    api.put_as(SOMEONE_ELSE, &theirs).await;
+    api.put_exercise_as(SOMEONE_ELSE, &exercise(2, "Theirs"))
+        .await;
+    api.put_routine_as(SOMEONE_ELSE, &routine(2, "Theirs"))
+        .await;
+
+    let res = api.get("/api/export").await;
+    assert_eq!(res.status, 200);
+    assert_eq!(res.cache_control.as_deref(), Some("no-store"));
+    // Equal as a whole, so no stats, summaries or share links are in it either.
+    assert_eq!(
+        res.json(),
+        json!({
+            "workouts": logged,
+            "custom_exercises": [exercise(1, "Belt Squat")],
+            "routines": [routine(1, "Push day")],
+        })
+    );
+    assert_eq!(
+        api.get_as(SOMEONE_ELSE, "/api/export").await.json()["workouts"],
+        json!([theirs])
+    );
+
+    // What was deleted is gone from the next one.
+    api.delete(1).await;
+    let after = api.get("/api/export").await.json();
+    assert_eq!(after["workouts"], json!(logged[1..]));
+}
+
 // ---------- listing ----------
 
 #[tokio::test]
@@ -1806,6 +1863,11 @@ impl Store for BrokenStore {
             "AccessDeniedException: arn:aws:dynamodb:secret".into(),
         ))
     }
+    async fn export(&self, _: &str) -> Result<Export, StoreError> {
+        Err(StoreError::Backend(
+            "AccessDeniedException: arn:aws:dynamodb:secret".into(),
+        ))
+    }
     async fn commit(&self, _: &str, _: Change<'_>, _: &Stats, _: u64) -> Result<(), StoreError> {
         Err(StoreError::Backend(
             "AccessDeniedException: arn:aws:dynamodb:secret".into(),
@@ -1861,6 +1923,14 @@ async fn a_storage_failure_is_500_with_a_kind_message_and_no_internals() {
                 .contains("safe on this phone")
         );
     }
+    // Nothing retries an export, so its message doesn't promise that.
+    let res = call(&app, Method::GET, "/api/export", Some(ME), None).await;
+    assert_eq!(res.status, 500);
+    assert_eq!(res.cache_control.as_deref(), Some("no-store"));
+    assert_eq!(
+        res.json(),
+        json!({"error": "Couldn't read everything you've logged, so there is no file. Nothing was changed. Try again in a minute."})
+    );
 
     // A visitor has no workout on their phone, and must still not see internals.
     let shared = format!("/api/shared/{}", id(1));
