@@ -400,4 +400,4 @@ The details below are *planning defaults*: chosen while writing the tasks, witho
 - **The page a shared link opens first follows the phone too** (`preview.rs`), with its own copy of four colours, which a test compares. It would otherwise flash dark before a light app.
 - **The preview card reads the first `:root` only.** Otherwise a token removed from the dark theme would quietly be replaced by the light one, and the card would mix the two.
 - **The dark theme looks as it did,** apart from the ✕ in the search box and the scrollbars. `color-scheme` makes the browser draw those for a dark page now.
-- **`--hint`, for the example text in an empty box, is set in light only.** Some browsers' own grey is too pale on white. In dark each browser keeps its own, which in Chrome reaches 3.4:1 and not 4.5:1, as before.
+- **`--hint`, for the example text in an empty box, is set in light only.** Some browsers' own grey is too pale on white. In dark each browser keeps its own. In Chrome that reaches 3.4:1 and not 4.5:1; the maintainer finds it legible and chose to leave it.
