@@ -73,21 +73,6 @@ Every task here also does these, so they aren't repeated below:
   - Node: each measure's rule, including an exercise done only at 13 reps or more, a bodyweight one, and one that is mixed. One point. Two on the same day.
   - Playwright: from Progress and from history. An exercise never done says so. A deleted custom exercise is titled "Deleted exercise". One point draws a dot, not an empty chart. The points are placed by date, not evenly.
 
-### M25: Export your data
-
-- [ ] **Settings can save everything a person has logged as a JSON or CSV file.**
-  *Needs:* M19 (Settings), M22 (routines are in the file). Contracts: PLAN § Export, § API.
-
-  - `store.rs`: `export(user)`, one `Query` on `pk` alone, with items sorted by `sk` prefix. An unknown prefix is skipped. `GET /api/export` returns it, `no-store`.
-  - `core/export.js`: `mergeWaiting(reply, { pending, customExercises, routines })`, so what this phone hasn't saved yet is in the file too. `toJson(data, { exportedAt })` and `toCsv(data, byId)`.
-  - `ui/settings.js`: **Export data** fetches, then offers **CSV** and **JSON**. That is two taps on purpose: Safari can refuse the share sheet after a network wait (D38). Use `navigator.share` when `navigator.canShare({ files })` allows it, otherwise a download link.
-
-  *Acceptance:*
-  - Rust: all three kinds of item come back, stats and share links don't, and neither does another user's data. A corrupt item is an error, never a file with a workout quietly missing.
-  - Node: notes with commas, quotes and line breaks survive a CSV round trip. A queued edit replaces the server's copy. A deleted custom exercise. An empty account gives a header row and valid JSON.
-  - Playwright: both downloads, then parse them and compare with what was logged. Offline. Closing the share sheet isn't an error.
-  - `docs/DEPLOY.md` step 7: export on a real iPhone from the home-screen app.
-
 ### M26: Light theme
 
 - [ ] **The app follows the phone's light or dark setting.**
@@ -134,6 +119,7 @@ Every task here also does these, so they aren't repeated below:
 - **M22: Named routines.** Name a list of exercises, start it from Home in one tap, or save one from a workout: `/api/routines`, `core/` and `io/synced-list.js` shared with custom exercises, `ui/routine-form.js`, and `ui/start-from.js` shared with Repeat (D46).
 - **M21: Show weights in kilograms.** Settings has Pounds or Kilograms, for everything the app shows and takes. Storage, the API and link previews stay in pounds. Also: the numbers in the weight and reps boxes are no longer cut off on small and wide screens (D47).
 - **M23: Progress.** `#/progress` shows volume per week for the last 12 weeks and sets per muscle for any week of the last 52, from one small point per workout (`GET /api/progress`) (D48).
+- **M25: Export your data.** Settings makes a CSV and a JSON file of everything a person has, with what this phone hasn't saved yet in them: `GET /api/export`, `core/export.js`, and `ui/export-panel.js`, which shares on a phone and downloads on a computer (D50).
 
 ---
 

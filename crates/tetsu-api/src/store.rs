@@ -34,6 +34,14 @@ pub struct Shared {
     pub custom_exercises: Vec<CustomExercise>,
 }
 
+/// Everything a person has logged or made, in the shape `GET /api/export` sends it.
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct Export {
+    pub workouts: Vec<Workout>,
+    pub custom_exercises: Vec<CustomExercise>,
+    pub routines: Vec<Routine>,
+}
+
 impl StoredWorkout {
     /// Ids of the exercises in this workout that its owner made themselves.
     pub fn custom_exercise_ids(&self) -> impl Iterator<Item = &ExerciseId> {
@@ -138,6 +146,10 @@ pub trait Store: Send + Sync {
 
     /// Every workout the user has, for the rebuild path.
     async fn all_workouts(&self, user: &str) -> Result<Vec<Workout>, StoreError>;
+
+    /// Everything this user has, in no promised order (PLAN § Export). All of it or an error:
+    /// a file with a workout quietly missing would be found out only when it is needed.
+    async fn export(&self, user: &str) -> Result<Export, StoreError>;
 
     /// Every workout whose id is at least `lowest_id_since(since)`, for the charts. That is a
     /// little more than was asked for, and in no promised order.
