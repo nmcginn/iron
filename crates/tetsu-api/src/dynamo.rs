@@ -19,7 +19,7 @@ use aws_sdk_dynamodb::operation::transact_write_items::TransactWriteItemsError;
 use aws_sdk_dynamodb::types::{
     AttributeValue, CancellationReason, Delete, KeysAndAttributes, Put, TransactWriteItem,
 };
-use tetsu_core::{CustomExercise, ExerciseId, Stats, Workout};
+use tetsu_core::{CustomExercise, ExerciseId, Routine, Stats, Workout};
 use uuid::Uuid;
 
 use crate::store::{Change, Loaded, Shared, Store, StoreError, StoredWorkout};
@@ -28,6 +28,7 @@ type Item = HashMap<String, AttributeValue>;
 
 const WORKOUT_PREFIX: &str = "WORKOUT#";
 const CUSTOM_EXERCISE_PREFIX: &str = "CUSTOMEX#";
+const ROUTINE_PREFIX: &str = "ROUTINE#";
 const STATS_SK: &str = "STATS";
 const SHARE_SK: &str = "SHARE";
 
@@ -56,6 +57,10 @@ pub fn workout_sk(id: Uuid) -> String {
 
 pub fn custom_exercise_sk(id: &ExerciseId) -> String {
     format!("{CUSTOM_EXERCISE_PREFIX}{id}")
+}
+
+pub fn routine_sk(id: Uuid) -> String {
+    format!("{ROUTINE_PREFIX}{id}")
 }
 
 fn s(value: impl Into<String>) -> AttributeValue {
@@ -178,6 +183,20 @@ pub fn custom_exercise_to_item(user: &str, e: &CustomExercise) -> Result<Item, S
 /// If the stored attribute is missing or not valid JSON for its type.
 pub fn item_to_custom_exercise(item: &Item) -> Result<CustomExercise, StoreError> {
     from_json(text(item, "exercise")?, "exercise")
+}
+
+/// # Errors
+/// If the routine cannot be serialised, which would be a bug.
+pub fn routine_to_item(user: &str, r: &Routine) -> Result<Item, StoreError> {
+    let mut item = key(user, routine_sk(r.id));
+    item.insert("routine".into(), s(json(r)?));
+    Ok(item)
+}
+
+/// # Errors
+/// If the stored attribute is missing or not valid JSON for its type.
+pub fn item_to_routine(item: &Item) -> Result<Routine, StoreError> {
+    from_json(text(item, "routine")?, "routine")
 }
 
 fn json<T: serde::Serialize>(value: &T) -> Result<String, StoreError> {
@@ -399,6 +418,30 @@ impl DynamoStore {
         Ok(out.item)
     }
 
+    /// Creates or replaces, whatever is there: for items only their owner writes.
+    async fn put_item(&self, item: Item) -> Result<(), StoreError> {
+        self.client
+            .put_item()
+            .table_name(&self.table)
+            .set_item(Some(item))
+            .send()
+            .await
+            .map_err(backend)?;
+        Ok(())
+    }
+
+    /// Deleting a missing item is a success.
+    async fn delete_item(&self, key: Item) -> Result<(), StoreError> {
+        self.client
+            .delete_item()
+            .table_name(&self.table)
+            .set_key(Some(key))
+            .send()
+            .await
+            .map_err(backend)?;
+        Ok(())
+    }
+
     /// Several items in one round trip (priority 3), in no particular order.
     /// `consistent` is as for `get_item`. DynamoDB takes up to 100 keys; a workout has at most 30
     /// exercises.
@@ -583,25 +626,27 @@ impl Store for DynamoStore {
         user: &str,
         exercise: &CustomExercise,
     ) -> Result<(), StoreError> {
-        self.client
-            .put_item()
-            .table_name(&self.table)
-            .set_item(Some(custom_exercise_to_item(user, exercise)?))
-            .send()
+        self.put_item(custom_exercise_to_item(user, exercise)?)
             .await
-            .map_err(backend)?;
-        Ok(())
     }
 
     async fn delete_custom_exercise(&self, user: &str, id: &ExerciseId) -> Result<(), StoreError> {
-        self.client
-            .delete_item()
-            .table_name(&self.table)
-            .set_key(Some(key(user, custom_exercise_sk(id))))
-            .send()
-            .await
-            .map_err(backend)?;
-        Ok(())
+        self.delete_item(key(user, custom_exercise_sk(id))).await
+    }
+
+    async fn list_routines(&self, user: &str) -> Result<Vec<Routine>, StoreError> {
+        let items = self
+            .query(user, ROUTINE_PREFIX, None, None, &["routine"])
+            .await?;
+        items.iter().map(item_to_routine).collect()
+    }
+
+    async fn put_routine(&self, user: &str, routine: &Routine) -> Result<(), StoreError> {
+        self.put_item(routine_to_item(user, routine)?).await
+    }
+
+    async fn delete_routine(&self, user: &str, id: Uuid) -> Result<(), StoreError> {
+        self.delete_item(key(user, routine_sk(id))).await
     }
 
     async fn list_workouts(
@@ -1086,6 +1131,25 @@ mod tests {
         );
         assert!(matches!(
             item_to_custom_exercise(&key(USER, "CUSTOMEX#x")),
+            Err(StoreError::Backend(_))
+        ));
+    }
+
+    #[test]
+    fn a_routine_survives_a_round_trip_through_its_item_in_the_same_order() {
+        let routine: Routine = serde_json::from_value(json!({
+            "id": ID,
+            "name": "胸の日 \"Push\"",
+            "exercise_ids": ["0123", CUSTOM, "0007"],
+        }))
+        .expect("fixture is a valid routine");
+        let item = routine_to_item(USER, &routine).expect("marshals");
+        assert_eq!(text_of(&item, "pk"), "USER#7b2c-user");
+        assert_eq!(text_of(&item, "sk"), format!("ROUTINE#{ID}"));
+        assert_eq!(item.len(), 3);
+        assert_eq!(item_to_routine(&item).expect("unmarshals"), routine);
+        assert!(matches!(
+            item_to_routine(&key(USER, "ROUTINE#x")),
             Err(StoreError::Backend(_))
         ));
     }
