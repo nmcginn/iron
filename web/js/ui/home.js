@@ -1,13 +1,19 @@
 // Home. Start goes straight to the picker, so Home → first ✓ is Start, pick, ✓.
-// The recent workouts arrive after everything else and below it, so Start never moves.
+// Routines are read from this phone, so they are there at once. The recent workouts arrive after
+// everything else and below it, so Start never moves.
 
 import { formatDay } from "../core/format.js";
-import { editPath } from "../core/routes.js";
+import { editPath, routinePath } from "../core/routes.js";
+import { asWorkout, inOrder } from "../core/routines.js";
+import { count } from "../core/summary-view.js";
 import { uuidv7 } from "../core/uuid7.js";
 import { newWorkout } from "../core/workout.js";
+import { createConfirm } from "./confirm.js";
 import { btn, h } from "./dom.js";
 import { historyRow, loadFailed } from "./history-row.js";
 import { pendingBanner } from "./pending.js";
+import { newRoutine } from "./routine-form.js";
+import { startFrom } from "./start-from.js";
 
 const RECENT = 3;
 
@@ -19,25 +25,62 @@ const RECENT = 3;
 export function mountHome(root, ctx) {
   ctx.historyPlace = null; // opening History from here starts at the top
   ctx.search = null; // and so does the picker
+  ctx.routineDraft = null; // and a routine that wasn't saved is gone
   const active = ctx.store.loadActive();
   const draft = ctx.store.loadEditing();
   const stats = ctx.store.loadStats();
   const banner = pendingBanner(ctx);
   const error = h("p", { class: "notice notice-error", role: "alert", hidden: true });
+  const confirm = createConfirm();
+  let unmounted = false;
+
+  /** @param {string} message */
+  function showError(message) {
+    error.textContent = message;
+    error.hidden = false;
+    error.scrollIntoView({ block: "nearest" });
+  }
 
   function start() {
     const now = ctx.now();
     const w = newWorkout({ id: uuidv7(now, ctx.randomBytes16()), now });
     const saved = ctx.store.saveActive(w);
-    if (!saved.ok) {
-      error.textContent = saved.error.message;
-      error.hidden = false;
-      return;
-    }
+    if (!saved.ok) return showError(saved.error.message);
     ctx.navigate("/workout/add");
   }
 
-  let unmounted = false;
+  const routines = h("section", { "aria-label": "Routines" });
+  function drawRoutines() {
+    routines.replaceChildren(
+      h("h2", null, "Routines"),
+      ...inOrder(ctx.routines.all()).map((r) => {
+        const start = h(
+          "button",
+          {
+            class: "btn routine-start",
+            type: "button",
+            "aria-label": `Start ${r.name}`,
+            onclick: () =>
+              startFrom(ctx, asWorkout(r), { confirm, showError, hasLeft: () => unmounted }),
+          },
+          h("span", { class: "result-name" }, r.name),
+          h("span", { class: "dim" }, count(r.exercise_ids.length, "exercise", "exercises")),
+        );
+        const edit = h(
+          "a",
+          {
+            class: "btn btn-quiet result-side",
+            href: `#${routinePath(r.id)}`,
+            "aria-label": `Edit ${r.name}`,
+          },
+          "Edit",
+        );
+        return h("div", { class: "routine" }, start, edit);
+      }),
+      btn("btn-secondary btn-block", "New routine", () => newRoutine(ctx, { exercises: [] }, "/")),
+    );
+  }
+
   const recent = h("section", { class: "history" });
   async function loadRecent() {
     const res = await ctx.api.listWorkouts({ limit: RECENT });
@@ -77,6 +120,8 @@ export function mountHome(root, ctx) {
     active
       ? h("a", { class: "btn btn-primary btn-big", href: "#/workout" }, "Resume workout")
       : btn("btn-primary btn-big", "Start workout", start),
+    routines,
+    confirm.el,
     h("a", { class: "btn btn-secondary btn-block", href: "#/history" }, "Repeat a past workout"),
   );
   if (stats?.workouts) {
@@ -89,6 +134,9 @@ export function mountHome(root, ctx) {
     );
   }
   root.append(recent);
+  drawRoutines();
+  // Only when the list really changed: a new phone's first fetch, another phone, another person.
+  const offRoutines = ctx.routines.subscribe(drawRoutines);
   void loadRecent();
   const offSaved = ctx.sync.onSaved(() => void loadRecent());
   const links = h("div", { class: "row" });
@@ -101,6 +149,7 @@ export function mountHome(root, ctx) {
   return () => {
     unmounted = true;
     offSaved();
+    offRoutines();
     banner.destroy();
   };
 }

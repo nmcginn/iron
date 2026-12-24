@@ -1,5 +1,5 @@
-//! The `/api` handlers for stats, workouts, sharing and custom exercises (PLAN § API, § Storage,
-//! § Sharing, § Custom exercises).
+//! The `/api` handlers for stats, workouts, sharing, custom exercises and routines (PLAN § API,
+//! § Storage, § Sharing, § Custom exercises, § Routines).
 //!
 //! Saving has two paths. The common one, a workout newer than everything stored, folds
 //! into the current stats in one step. Anything else (an edit, a delete, a back-dated
@@ -18,10 +18,10 @@ use axum::{
     routing::{get, put},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tetsu_core::{
-    CustomExercise, ExerciseId, Stats, Summary, Workout, summarize, validate,
-    validate_custom_exercise,
+    CustomExercise, ExerciseId, Routine, Stats, Summary, Workout, summarize, validate,
+    validate_custom_exercise, validate_routine,
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -59,13 +59,23 @@ pub fn routes() -> Router<AppState> {
             "/api/exercises/custom/{id}",
             put(put_custom_exercise).delete(delete_custom_exercise),
         )
+        .route("/api/routines", get(list_routines))
+        .route(
+            "/api/routines/{id}",
+            put(put_routine).delete(delete_routine),
+        )
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
 fn parse_id(raw: &str) -> Result<Uuid, ApiError> {
+    parse_uuid(raw, "workout")
+}
+
+/// `what` the id is of, for the message.
+fn parse_uuid(raw: &str, what: &str) -> Result<Uuid, ApiError> {
     Uuid::parse_str(raw).map_err(|_| {
         ApiError::BadRequest(format!(
-            "\"{raw}\" isn't a valid workout id. Ids look like 0193d2c4-7a10-7000-8000-000000000000."
+            "\"{raw}\" isn't a valid {what} id. Ids look like 0193d2c4-7a10-7000-8000-000000000000."
         ))
     })
 }
@@ -113,10 +123,7 @@ async fn put_workout(
         ))
     })?;
     if workout.id != id {
-        return Err(ApiError::BadRequest(
-            "The id in the address doesn't match the id inside the workout. Update the app and try again."
-                .to_owned(),
-        ));
+        return Err(mismatched_id("workout"));
     }
     let workout = validate(workout)?;
     save(&state, &user, workout).await.map(|s| Json(s.into()))
@@ -320,24 +327,9 @@ async fn put_custom_exercise(
     body: Result<Bytes, BytesRejection>,
 ) -> Result<Json<CustomExercise>, ApiError> {
     let id = parse_custom_id(&raw_id)?;
-    let unreadable = |why: &dyn std::fmt::Display| {
-        ApiError::BadRequest(format!(
-            "The exercise couldn't be read ({why}). Update the app and try again."
-        ))
-    };
-    let bytes = body.map_err(|rejection| {
-        if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
-            ApiError::ExerciseTooLarge
-        } else {
-            unreadable(&"it was cut short")
-        }
-    })?;
-    let exercise: CustomExercise = serde_json::from_slice(&bytes).map_err(|e| unreadable(&e))?;
+    let exercise: CustomExercise = read_body(body, "exercise", ApiError::ExerciseTooLarge)?;
     if exercise.id != id {
-        return Err(ApiError::BadRequest(
-            "The id in the address doesn't match the id inside the exercise. Update the app and try again."
-                .to_owned(),
-        ));
+        return Err(mismatched_id("exercise"));
     }
     let exercise = validate_custom_exercise(exercise)?;
     state.store.put_custom_exercise(&user, &exercise).await?;
@@ -351,6 +343,71 @@ async fn delete_custom_exercise(
 ) -> Result<StatusCode, ApiError> {
     let id = parse_custom_id(&raw_id)?;
     state.store.delete_custom_exercise(&user, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The JSON someone sent. `what` it is, for the messages.
+fn read_body<T: DeserializeOwned>(
+    body: Result<Bytes, BytesRejection>,
+    what: &str,
+    too_large: ApiError,
+) -> Result<T, ApiError> {
+    let unreadable = |why: &dyn std::fmt::Display| {
+        ApiError::BadRequest(format!(
+            "The {what} couldn't be read ({why}). Update the app and try again."
+        ))
+    };
+    let bytes = match body {
+        Ok(bytes) => bytes,
+        Err(e) if e.status() == StatusCode::PAYLOAD_TOO_LARGE => return Err(too_large),
+        Err(_) => return Err(unreadable(&"it was cut short")),
+    };
+    serde_json::from_slice(&bytes).map_err(|e| unreadable(&e))
+}
+
+fn mismatched_id(what: &str) -> ApiError {
+    ApiError::BadRequest(format!(
+        "The id in the address doesn't match the id inside the {what}. Update the app and try again."
+    ))
+}
+
+#[derive(Serialize)]
+struct RoutineList {
+    items: Vec<Routine>,
+}
+
+async fn list_routines(
+    State(state): State<AppState>,
+    UserId(user): UserId,
+) -> Result<Json<RoutineList>, ApiError> {
+    let items = state.store.list_routines(&user).await?;
+    Ok(Json(RoutineList { items }))
+}
+
+/// Replies with the routine as it was stored, which may be tidier than what was sent.
+async fn put_routine(
+    State(state): State<AppState>,
+    UserId(user): UserId,
+    Path(raw_id): Path<String>,
+    body: Result<Bytes, BytesRejection>,
+) -> Result<Json<Routine>, ApiError> {
+    let id = parse_uuid(&raw_id, "routine")?;
+    let routine: Routine = read_body(body, "routine", ApiError::RoutineTooLarge)?;
+    if routine.id != id {
+        return Err(mismatched_id("routine"));
+    }
+    let routine = validate_routine(routine)?;
+    state.store.put_routine(&user, &routine).await?;
+    Ok(Json(routine))
+}
+
+async fn delete_routine(
+    State(state): State<AppState>,
+    UserId(user): UserId,
+    Path(raw_id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let id = parse_uuid(&raw_id, "routine")?;
+    state.store.delete_routine(&user, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

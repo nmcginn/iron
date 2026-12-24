@@ -350,3 +350,13 @@ The details below are *planning defaults*: chosen while writing the tasks, witho
 - **A screen keeps its open panels and puts the same ones back when it redraws.** Remembering only which were open would load and draw them again, and a load under way would finish in a panel nobody can see.
 - **Loading gives up after 20 seconds.** On one bar of signal a request can hang for good, and Try again is better than waiting.
 - **The arrow on the button is on the card only.** There the button sits beside plain text of the same colour. In the picker it stands where Edit does, and drawing the arrow 60 times made a page of results about a third slower to draw.
+
+### 46. Named routines (M22)
+
+- **One set of rules keeps both lists in step with the server.** Custom exercises and routines use `core/synced-list.js` and `io/synced-list.js`, and `tests/js/synced-list.test.js` runs every rule for both, so they can't drift apart. Each kind keeps its own storage key and field names.
+- **To the picker, a routine is a workout with no sets.** The picker and the exercise form work on it unchanged, apart from two phrases ("In routine", and what to do at 30 exercises) that the slot supplies.
+- **Home lists routines by name,** with "Day 2" before "Day 10". The server promises no order, and buttons must not swap places between visits.
+- **Home redraws them only when the list really changed:** a new phone's first fetch, a change from another phone, or another person signing in. That can move what is below the section once, but never **Start workout**. The alternative was showing the wrong list until the next visit.
+- **Back asks before dropping changes** to a routine, unlike the exercise form, because picking ten exercises again is real work. The phone's own back button doesn't ask, and neither does a reload.
+- **Update available stays hidden while a routine is open,** as it does during a workout, because the reload would drop the draft.
+- **Save as routine works before the workout has reached the server,** so it can be used in the garage.
