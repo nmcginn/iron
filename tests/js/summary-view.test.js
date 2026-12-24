@@ -122,6 +122,21 @@ test("an exercise missing from the catalog is called Unknown exercise", () => {
   assert.equal(view.perExercise[0]?.name, "Unknown exercise");
 });
 
+test("exercise ids keep the workout's order, including one the catalog doesn't know", () => {
+  const top_set = { weight_lb: 5, reps: 10 };
+  const view = summaryViewModel(
+    summary({
+      per_exercise: ["0042", "9999", "0007"].map((exercise_id) => ({
+        exercise_id,
+        volume_lb: 50,
+        top_set,
+      })),
+    }),
+    catalog,
+  );
+  assert.deepEqual(view.exerciseIds, ["0042", "9999", "0007"]);
+});
+
 test("totals and per-exercise lines read naturally, including bodyweight sets", () => {
   const view = summaryViewModel(
     summary({
@@ -159,6 +174,7 @@ test("the view model survives JSON, so it can be cached as it is", () => {
   assert.deepEqual(JSON.parse(JSON.stringify(view)), view);
   assert.equal(isSummaryView(JSON.parse(JSON.stringify(view))), true);
   assert.equal(isSummaryView({ headline: "x" }), false);
+  assert.equal(isSummaryView({ ...view, exerciseIds: undefined }), false, "no ids, no map");
   assert.equal(isSummaryView(null), false);
 });
 

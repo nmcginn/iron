@@ -280,3 +280,9 @@ The maintainer asked for it in issue #22 and settled the open points on 2026-12-
 - **The public route has its own throttle** (2 per second, burst 10), so a stranger can't use up the 5 RCU that saves depend on.
 - **A hash route, so chat apps preview the link as plain "Tetsu".** They never see the part after `#`. A preview with the workout's numbers would need HTML rendered on the server, and is out of scope.
 - **Sharing comes before custom exercises (M15),** which then also has to send their names and muscles to the shared page.
+
+### 39. Muscle map on the summary (M16)
+
+- **`ui/summary-body.js` draws the summary and `ui/summary.js` decides when.** Saving, offline, failed, "Saved ✓" and Done belong to the person who logged the workout. Everything else is the same for a visitor to a shared link, so M17 uses the same function.
+- **A redraw with the same view does nothing.** Sync events redraw the summary, and the ones right after a save used to replace the volume while it was still counting up, which jumped it to the final number. Now the count-up finishes and the map isn't touched.
+- **The cached view keeps exercise ids, not the muscle load,** so its key is now `tetsu.summary.v2` (this replaces D30's v1). The colours are worked out from the catalog each time.

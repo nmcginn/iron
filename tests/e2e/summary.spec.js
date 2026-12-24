@@ -167,3 +167,113 @@ test("the summary shows the server's numbers when this workout is the second per
   await expect(page2.locator(".comparison")).toContainText("Nothing to compare against yet");
   await other.close();
 });
+
+test.describe("the muscle map on the summary", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  /** @param {import("@playwright/test").Page} page */
+  async function finishBenchPress(page) {
+    await startWithExercise(page, "dumbbell bench press", "Dumbbell Bench Press");
+    await weightInput(page, 1).fill("40");
+    await checkButton(page, 1).click();
+    await page.getByRole("button", { name: "Finish" }).click();
+    await expect(page.getByText("Saved ✓", { exact: true })).toBeVisible();
+  }
+
+  /** @param {import("@playwright/test").Page} page */
+  async function expectBenchPressMap(page) {
+    await expect(page.locator(".bodymap-front [data-region=chest].is-primary")).not.toHaveCount(0);
+    await expect(page.locator("[data-region=triceps].is-secondary")).not.toHaveCount(0);
+    await expect(page.locator("[data-region=quads].is-primary")).toHaveCount(0);
+    await expect(page.locator(".map-caption")).toHaveText(
+      "Worked: Chest. Also: Front delts, Rear delts, Triceps.",
+    );
+  }
+
+  test("a chest workout lights chest after the fun line, and a reload shows the same map", async ({
+    page,
+  }, info) => {
+    await finishBenchPress(page);
+    await expectBenchPressMap(page);
+    await expect(page.locator(".fun + .map-panel")).toBeVisible();
+    await noHorizontalScroll(page);
+    await page.screenshot({
+      path: `test-results/summary-map-${info.project.name}.png`,
+      fullPage: true,
+    });
+
+    await page.reload();
+    await expectBenchPressMap(page);
+
+    // With nothing cached, the ids come from the server's copy instead.
+    await page.evaluate(() => sessionStorage.clear());
+    await page.reload();
+    await expectBenchPressMap(page);
+  });
+
+  test("the map fits a 320 px phone", async ({ page }, info) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await finishBenchPress(page);
+    await expect(page.locator(".map-panel")).toBeVisible();
+    await noHorizontalScroll(page);
+    await page.screenshot({
+      path: `test-results/summary-map-320-${info.project.name}.png`,
+      fullPage: true,
+    });
+  });
+
+  test("only exercises with a checked set are on the map", async ({ page }) => {
+    await startWithExercise(page, "dumbbell bench press", "Dumbbell Bench Press");
+    await weightInput(page, 1).fill("40");
+    await checkButton(page, 1).click();
+    await page.getByRole("link", { name: "Add exercise" }).click();
+    await page.getByRole("searchbox", { name: "Search exercises" }).fill("barbell full squat");
+    await page.locator(".result", { hasText: "Barbell Full Squat" }).first().click();
+    await expect(page.locator("[data-region=glutes].is-primary")).not.toHaveCount(0);
+    await page.getByRole("button", { name: "Finish" }).click();
+    await expect(page.getByText("Saved ✓", { exact: true })).toBeVisible();
+    await expectBenchPressMap(page);
+    await expect(page.locator("[data-region=glutes].is-primary")).toHaveCount(0);
+  });
+
+  test("a sync event while the summary is open keeps the same drawing", async ({ page }) => {
+    await finishBenchPress(page);
+    const svg = await page.locator(".bodymap-front").elementHandle();
+    const saved = await page.locator(".saved").elementHandle();
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    // The "Saved" line is redrawn on every sync event, so once it is replaced, a redraw happened.
+    await expect.poll(() => saved?.evaluate((el) => el.isConnected)).toBe(false);
+    expect(await svg?.evaluate((el) => el === document.querySelector(".bodymap-front"))).toBe(true);
+    await expect(page.locator(".bodymap-front")).toHaveCount(1);
+    await expectBenchPressMap(page);
+  });
+
+  test("with no exercise in the catalog, the map is left out and the rest still shows", async ({
+    page,
+  }) => {
+    await finishBenchPress(page);
+    // What a workout of deleted custom exercises looks like.
+    await page.route("**/api/workouts/*", async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({
+        response: res,
+        body: (await res.text()).replaceAll('"0289"', '"c_gone"'),
+      });
+    });
+    await page.evaluate(() => sessionStorage.clear());
+    await page.reload();
+    await expect(page.locator(".stat-row", { hasText: "Unknown exercise" }).first()).toBeVisible();
+    await expect(page.locator(".volume")).toHaveText("400 lb");
+    await expect(page.locator(".map-panel")).toHaveCount(0);
+  });
+});
+
+test("the count-up is not cut short by the sync events that follow a save", async ({ page }) => {
+  await logOneSet(page, 20);
+  const volume = await page.locator(".volume").elementHandle();
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.locator(".volume")).toHaveText("200 lb");
+  expect(await volume?.evaluate((el) => el.isConnected), "the same number, still counting").toBe(
+    true,
+  );
+});

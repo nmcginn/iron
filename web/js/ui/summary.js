@@ -1,31 +1,14 @@
-// The end-of-workout summary (PLAN § Summary screen fun). The words come from core's
-// summaryViewModel; this file only picks which state to show and draws it.
+// The end-of-workout summary (PLAN § Summary screen fun), for the person who logged it. This file
+// picks which state to show; ui/summary-body.js draws the summary itself.
 //
 // States: saving (in the queue), saved offline, failed (the banner explains), then the full
 // view once the server's Summary is known. That is from this session's save, from the
 // sessionStorage cache, or, after a reload with no cache, from GET /api/workouts/{id}.
 
-import { countUpValue, summaryViewModel } from "../core/summary-view.js";
-import { formatVolume } from "../core/format.js";
+import { summaryViewModel } from "../core/summary-view.js";
 import { h } from "./dom.js";
 import { pendingBanner } from "./pending.js";
-
-const COUNT_UP_MS = 900;
-
-/** @returns {boolean} */
-function prefersReducedMotion() {
-  return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-}
-
-/** @param {string} title @param {Node[]} items @returns {HTMLElement} */
-function section(title, items) {
-  return h(
-    "section",
-    { class: "summary-section" },
-    h("h2", null, title),
-    h("ul", { class: "stat-list" }, items),
-  );
-}
+import { createSummaryBody } from "./summary-body.js";
 
 /**
  * @param {HTMLElement} root
@@ -36,81 +19,16 @@ function section(title, items) {
 export function mountSummary(root, ctx, id) {
   const banner = pendingBanner(ctx);
   const body = h("div", { class: "summary" });
+  const summaryBody = createSummaryBody(ctx);
   let unmounted = false;
   let view = ctx.store.loadSummaryView(id);
   let lookup = /** @type {"idle" | "running" | "failed"} */ ("idle");
-  let counted = false;
   let adoptedFrom = /** @type {unknown} */ (null);
-  let frame = /** @type {number | null} */ (null);
 
   /** @param {any} summary the server's Summary */
   function adopt(summary) {
     view = summaryViewModel(summary, ctx.byId);
     ctx.store.saveSummaryView(id, view);
-  }
-
-  /** Counts the volume up once per visit; every later redraw shows the final number. */
-  function countUp(/** @type {HTMLElement} */ el, /** @type {number} */ volumeLb) {
-    el.textContent = formatVolume(volumeLb);
-    if (counted || prefersReducedMotion()) {
-      counted = true;
-      return;
-    }
-    counted = true;
-    const start = performance.now();
-    const tick = (/** @type {number} */ now) => {
-      el.textContent = formatVolume(countUpValue(volumeLb, now - start, COUNT_UP_MS));
-      frame = now - start < COUNT_UP_MS ? requestAnimationFrame(tick) : null;
-    };
-    el.textContent = formatVolume(0);
-    frame = requestAnimationFrame(tick);
-  }
-
-  /** @param {import("../core/summary-view.js").SummaryView} v @returns {(Node | null)[]} */
-  function fullView(v) {
-    const volume = h("p", { class: "volume" });
-    countUp(volume, v.volumeLb);
-    return [
-      h("p", { class: "saved" }, "Saved ✓"),
-      h("h2", { class: v.isRecord ? "headline headline-record" : "headline" }, v.headline),
-      volume,
-      h("p", { class: "dim" }, "total volume"),
-      h("p", { class: "comparison" }, v.comparison),
-      h(
-        "p",
-        { class: "totals" },
-        h("span", null, v.totals.duration),
-        h("span", null, v.totals.sets),
-        h("span", null, v.totals.reps),
-      ),
-      v.fun ? h("p", { class: "fun" }, `That's ${v.fun}.`) : null,
-      v.records.length
-        ? section(
-            "Records",
-            v.records.map((r) =>
-              h("li", { class: "stat-row" }, h("strong", null, r.label), h("span", null, r.detail)),
-            ),
-          )
-        : null,
-      v.firsts.length
-        ? section(
-            "First time",
-            v.firsts.map((name) => h("li", { class: "stat-row" }, h("strong", null, name))),
-          )
-        : null,
-      section(
-        "Exercises",
-        v.perExercise.map((e) =>
-          h(
-            "li",
-            { class: "stat-row" },
-            h("strong", null, e.name),
-            h("span", null, `Top set ${e.topSet}`),
-            h("span", { class: "dim" }, e.volume),
-          ),
-        ),
-      ),
-    ];
   }
 
   function render() {
@@ -131,7 +49,7 @@ export function mountSummary(root, ctx, id) {
         render();
       });
     }
-    /** @type {(Node | null)[]} */
+    /** @type {Node[]} */
     let content = [];
     if (item?.failed) {
       // The banner explains it.
@@ -154,10 +72,11 @@ export function mountSummary(root, ctx, id) {
         h("p", { class: "dim" }, failed ? "Check your connection and reload." : ""),
       ];
     } else {
-      content = fullView(view);
+      summaryBody.update(view);
+      content = [h("p", { class: "saved" }, "Saved ✓"), summaryBody.el];
     }
     body.replaceChildren(
-      ...content.filter((n) => n !== null),
+      ...content,
       h("a", { class: "btn btn-primary btn-big", href: "#/" }, "Done"),
     );
   }
@@ -167,7 +86,7 @@ export function mountSummary(root, ctx, id) {
   const unsubscribe = ctx.sync.subscribe(render);
   return () => {
     unmounted = true;
-    if (frame !== null) cancelAnimationFrame(frame);
+    summaryBody.destroy();
     unsubscribe();
     banner.destroy();
   };

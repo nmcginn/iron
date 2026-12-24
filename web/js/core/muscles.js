@@ -37,16 +37,17 @@ export function muscleLoad(exerciseIds, catalogById) {
  * Regions come out in the catalog's body order, not insertion order, so the text is stable.
  *
  * @param {ReadonlyMap<Region, Load>} load
+ * @param {string} [verb] "Working" while the workout is being logged, "Worked" once it is over
  * @returns {string} e.g. "Working: Chest, Triceps. Also: Front delts." or "No muscles selected yet."
  */
-export function describeLoad(load) {
+export function describeLoad(load, verb = "Working") {
   /** @param {Load} kind */
   const labels = (kind) => REGIONS.filter((r) => load.get(r.id) === kind).map((r) => r.label);
   const primary = labels("primary");
   const secondary = labels("secondary");
   if (primary.length === 0 && secondary.length === 0) return "No muscles selected yet.";
   const parts = [];
-  if (primary.length > 0) parts.push(`Working: ${primary.join(", ")}.`);
+  if (primary.length > 0) parts.push(`${verb}: ${primary.join(", ")}.`);
   if (secondary.length > 0) parts.push(`Also: ${secondary.join(", ")}.`);
   return parts.join(" ");
 }

@@ -64,6 +64,7 @@ const PRECACHE = [
   "js/ui/pending.js",
   "js/ui/picker.js",
   "js/ui/slot.js",
+  "js/ui/summary-body.js",
   "js/ui/summary.js",
   "js/ui/update-banner.js",
   "js/ui/workout.js",
