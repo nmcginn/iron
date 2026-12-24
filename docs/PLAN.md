@@ -6,14 +6,14 @@ This plan comes from the maintainer's brief and a design Q&A held during setup, 
 
 Tetsu (鉄, "iron") is a progressive web app for logging strength workouts, mostly done on a FitTransformer Titan. The Titan is a digital-resistance cable machine that adjusts in 1 lb steps up to 264 lb. Using the app should feel like this: open it, tap **Start workout**, pick exercises (a body diagram lights up the muscles you're about to hit), then work through sets. Each set is pre-filled with what you did last time, so logging one is a single tap. Finish, and get a short, satisfying summary: total volume against your best, new records, and first-time exercises.
 
-It is in the same family as Liftosaur, but much smaller: no programming language, no periodisation engine, no social features. Just fast, friction-free logging that never loses a set.
+It is in the same family as Liftosaur, but much smaller: no programming language, no periodisation engine, no social network. Just fast, friction-free logging that never loses a set.
 
 ## Non-goals
 
 - **Programs and periodisation.** No scripted progressions, no planned weeks. The closest feature is "repeat a past workout".
 - **Exercise media.** The dataset's images and GIFs are © Gym visual and are **not** licensed for reuse. The app shows text and its own muscle diagram, never those files.
 - **Cardio, nutrition, bodyweight tracking, wearables, Apple Health or Google Fit.**
-- **Social features:** sharing, feeds, friends, leaderboards. Users' data is fully separate.
+- **Social features:** feeds, friends, profiles, comments, leaderboards. Users' data is fully separate. The one exception is a read-only link to a single workout, which exists only while its owner shares it (§ Sharing, D38).
 - **Native apps.** It is a PWA only.
 - **Languages other than English.**
 - **Titan resistance modes** (eccentric, chains and so on), RPE, warm-up flags and rest timers. All are deliberately deferred (see Ideas in the roadmap).
@@ -33,10 +33,11 @@ The maintainer and one or two friends, in a home gym, holding a phone in one han
 | `#/` | Home. Shows **Start workout** (or **Resume workout** if one is in progress), **Repeat a past workout**, the last 3 workouts, and any pending-save banner. |
 | `#/workout` | The active workout: exercise cards with set rows, a notes field, an elapsed timer and **Finish**. |
 | `#/workout/add` | Exercise picker: search box, equipment chips, a Recent section, results list, and a live muscle map of the workout's selected exercises. |
-| `#/summary/<id>` | End-of-workout summary. Shows "Saving…" until the server responds. |
+| `#/summary/<id>` | End-of-workout summary, with the muscle map of what was worked (M16) and **Share** (M17). Shows "Saving…" until the server responds. |
 | `#/history` | Paginated list of past workouts. |
-| `#/history/<id>` | Workout detail with **Edit**, **Delete** and **Repeat**. |
+| `#/history/<id>` | Workout detail with **Edit**, **Delete**, **Repeat** and **Share** (M17). |
 | `#/history/<id>/edit` | The workout screen, editing that past workout. `…/edit/add` is its exercise picker. |
+| `#/share/<id>` | One shared workout, read-only, for anyone with the link. The only screen besides `#/login` that works signed out (M17, § Sharing). |
 | `#/login` | Sign-in landing page (Cognito managed login with Google). |
 
 ### Workout behaviour
@@ -76,7 +77,7 @@ The maintainer and one or two friends, in a home gym, holding a phone in one han
 - **401**: start sign-in, keep the queue.
 - **Offline**:
   - The app shell, the exercise catalog and the in-progress workout all work offline once the service worker is installed (M14).
-  - History and the server summary need a network connection.
+  - History, the server summary and shared workouts need a network connection.
   - The summary screen says "Saved offline. Stats will appear when you're back online."
 
 ### Units and numbers
@@ -184,11 +185,24 @@ The 17 regions are `chest, front_delts, rear_delts, biceps, triceps, forearms, a
   - `head`, `neck`, `knees` → not a region, drawn in the base body colour
 - Front and back views are shown side by side, and the pair fits in 360 px.
 - A region is `primary` if any selected exercise has it as primary. Otherwise it is `secondary` if any has it as secondary. Otherwise it is unhighlighted.
+- On the summary and share screens, the map shows the saved workout's exercises, with the same two levels. It is not shaded by volume or set count. If none of the exercises has a known region, the map is left out (M16).
 - In the picker, the map shows the workout's exercises plus the one under the cursor or tap, previewed with a dashed outline. Updating it on selection must take under 16 ms.
+
+### Sharing (M17, D38)
+
+The owner of a saved workout can turn on a link that anyone can open without signing in. It shows effectively the summary screen.
+
+- **The link is `<site>/#/share/<workout id>`.** The workout id is the only key. It carries 74 random bits, so it can't be guessed, and it opens nothing unless the owner has shared that workout.
+- **It is live.** The page reads the current workout, so an edit shows up on the next load. It lasts until the owner taps **Stop sharing** or deletes the workout. There is no expiry. Sharing the same workout again brings back the same link.
+- **Public:** the start time and the `Summary`, which includes previous bests. **Never public:** the notes, the full set list, the owner's id, name or email, their stats, or any other workout.
+- **Every dead link looks the same.** Malformed, unknown, never shared, no longer shared and deleted all give the same 404 body, so a reply never confirms that a workout exists.
+- **Only the owner can share or stop sharing**, and only a workout the server already has. A workout still in the pending queue offers no Share button.
+- **Sharing is never a side effect of looking.** The history detail screen says whether a workout is shared without the person having to tap Share.
+- **Opening a shared link never changes the visitor's device state:** not their in-progress workout, pending queue, edit draft or cached summary.
 
 ### API
 
-Base path is `/api`, all JSON in snake_case. Every route except `/api/health` needs an authenticated user. Error bodies look like `{"error": "<human message>"}`. Status codes: 400 validation, 401 no user, 404 not found, 409 stats version conflict after 3 retries, 413 body over 256 KB, 500 otherwise.
+Base path is `/api`, all JSON in snake_case. Every route except `GET /api/health` and `GET /api/shared/{id}` needs an authenticated user. Error bodies look like `{"error": "<human message>"}`. Status codes: 400 validation, 401 no user, 404 not found, 409 stats version conflict after 3 retries (or, for sharing, a link already held by another account), 429 throttled by API Gateway, 413 body over 256 KB, 500 otherwise.
 
 | Method & path | Body → Response |
 |---|---|
@@ -196,8 +210,11 @@ Base path is `/api`, all JSON in snake_case. Every route except `/api/health` ne
 | `GET /api/stats` | → `Stats` (below). An empty account returns empty maps and `null`s, not 404. |
 | `PUT /api/workouts/{id}` | `Workout` → `{"workout":Workout,"summary":Summary}`. Creates or replaces. If the stored workout is identical, it returns the stored summary with no writes. `{id}` must equal `body.id`. |
 | `GET /api/workouts?limit=20&cursor=<c>` | → `{"items":[WorkoutListItem],"next_cursor":string\|null}`, newest first. `limit` is 1–50. |
-| `GET /api/workouts/{id}` | → `{"workout":Workout,"summary":Summary}` |
+| `GET /api/workouts/{id}` | → `{"workout":Workout,"summary":Summary,"shared":bool}`. `shared` (M17) is on this route only, not on `PUT` or the list. |
 | `DELETE /api/workouts/{id}` | → 204, and stats are rebuilt. Deleting a missing workout returns 204 (idempotent). |
+| `PUT /api/workouts/{id}/share` | no body → 204 (M17). Turns the link on. Idempotent. 404 if the caller has no such workout, 409 if another account already holds a link for that id. |
+| `DELETE /api/workouts/{id}/share` | → 204 (M17). Turns the link off. Idempotent, including when there is no link. Another account's link is left alone, and the reply is still 204. |
+| `GET /api/shared/{id}` | → `SharedWorkout` (M17). **No auth**, and any `Authorization` header is ignored. 404 for every kind of dead link, a malformed id included. `Cache-Control: no-store` on every reply. |
 | `GET /api/exercises/custom` | → `{"items":[CustomExercise]}` (M15) |
 | `PUT /api/exercises/custom/{id}` | `CustomExercise` → `CustomExercise` (M15) |
 | `DELETE /api/exercises/custom/{id}` | → 204 (M15). Workouts keep referencing the id, and the UI shows "Deleted exercise". |
@@ -241,6 +258,11 @@ Base path is `/api`, all JSON in snake_case. Every route except `/api/health` ne
                  "value": 30, "previous": 25 } ],
   "firsts": [ "0123" ],
   "per_exercise": [ { "exercise_id": "0007", "volume_lb": 900, "top_set": { "weight_lb": 30, "reps": 10 } } ] }
+
+// SharedWorkout (M17): its own type, never a serialised Workout with fields removed
+{ "started_at": "2026-12-18T17:00:00Z",
+  "summary": Summary,
+  "custom_exercises": [CustomExercise] }  // M15 adds this: only the ones this workout uses
 ```
 
 **Auth**:
@@ -257,10 +279,18 @@ Base path is `/api`, all JSON in snake_case. Every route except `/api/health` ne
 | `USER#<sub>` | `WORKOUT#<id>` | `workout` (JSON string), `summary` (JSON string), `started_at`, `volume_lb`, `set_count`, `exercise_ids` (list) |
 | `USER#<sub>` | `STATS` | `stats` (JSON string), `version` (number, used for optimistic locking with a conditional put) |
 | `USER#<sub>` | `CUSTOMEX#<id>` | `exercise` (JSON string) (M15) |
+| `SHARE#<workout id>` | `SHARE` | `owner` (the `sub` of the user who shared it) (M17) |
 
 - UUIDv7 ids sort by creation time, so listing is a `Query` with `ScanIndexForward=false` and `begins_with(sk, "WORKOUT#")`.
 - **Create fast path**: if the new workout's `(started_at, id)` comes after the latest existing workout, `prior = current stats`. Apply it incrementally, write the workout, then write the stats with a version check.
 - **Otherwise** (an edit, a delete, or a back-dated create): query all the user's workouts and rebuild stats from scratch with `tetsu-core`. A few hundred items is cheap at this scale.
+
+- **Sharing** (M17). The share item only points at the workout, so it never goes stale and saves don't touch it.
+  - Turn on: read the caller's workout, then put the item if `attribute_not_exists(pk) OR owner = <caller>`.
+  - Turn off: delete the item if `owner = <caller>`. A failed condition means there is nothing of the caller's to delete, which is a success.
+  - `GET /api/workouts/{id}` reads the workout and its share item in one `BatchGetItem`. `shared` is true only if `owner` is the caller.
+  - `GET /api/shared/{id}` reads the share item, then the workout. That is **two single-item reads**, a deliberate exception to the one-query rule (D38). Both are eventually consistent, which halves what a stranger's request costs. M15 adds a third read, only when the workout uses custom exercises.
+  - Deleting a workout leaves its share item behind. It points at nothing, so the link is a 404.
 
 ### Look and feel
 
@@ -309,6 +339,7 @@ Logic is pure, and I/O lives at the edge (D4).
 - **E2E:**
   - Playwright against `tetsu-local` at 380×800 and 1280×800, saving screenshots to `test-results/`.
   - Flows: full workout (start, add, check, finish, summary), and reload mid-workout restoring state.
+  - Sharing (M17): a signed-out visitor opens a link, and it stops working once unshared.
   - Offline: `context.setOffline(true)` → finish → pending banner → back online → saved.
 - **Infra:**
   - `tofu fmt -check`, `tofu validate`.
@@ -318,6 +349,7 @@ Logic is pure, and I/O lives at the edge (D4).
 ## Risks and unknowns
 
 - **Cognito with Google federation, and ACM with an external registrar**, can't be exercised in tests. M10–M12 lean on `tofu test` mocks plus a careful runbook. The first real deploy (after M12) is where problems surface.
+- **A public route (M17).** `GET /api/shared/{id}` is the first route that reads user data without a token. It returns its own narrow type, has its own throttle so strangers can't use up the capacity that saves need, and a `tofu test` pins the exact list of open routes.
 - **Dataset quality.** Muscle vocabulary or names may surprise us. M2's fail-on-unknown-term rule and the at-least-one-primary-region rule catch this at build time.
 - **Service worker staleness.** A bad cache strategy can pin users to an old app. M14 uses network-first for HTML and config, plus a versioned cache name. Everything is served with `Cache-Control: no-cache` and revalidated by ETag (D13).
 - **OpenTofu providers in cloud sessions.** `tofu init` needs `registry.opentofu.org`. If the session's network blocks it, `make check` fails at the infra step. The routine's environment must allow it.
@@ -342,4 +374,6 @@ The task-level breakdown, with Needs and acceptance criteria, is in `docs/ROADMA
 - **M12**: Deploy workflow and runbook. **After this, Tetsu is live.**
 - **M13**: History: list, detail, edit, delete, repeat.
 - **M14**: PWA: manifest, icons, service worker, offline.
-- **M15**: Custom exercises.
+- **M16**: Muscle map on the summary screen.
+- **M17**: Share a workout by public link.
+- **M15**: Custom exercises (after M17, D38).

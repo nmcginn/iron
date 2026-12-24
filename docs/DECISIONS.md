@@ -268,3 +268,15 @@ The first pass and the full deploy both succeeded on 2026-12-23, and the maintai
 - **The update banner is hidden during a workout and while editing one.** It sticks to the bottom so it never moves a button, and nothing switches until Reload is tapped or every Tetsu tab is closed. The app also looks for a release when it comes back into view, at most hourly, because a home-screen app can go days without a page load.
 - **No service worker when the version is `dev`,** so `make run` always shows the file just edited. The e2e tests use a stamped release (`tests/e2e/release-server.js`).
 - **Tapping Sign in while offline explains itself.** The app can now be open with no network, and leaving for Google would have landed on the browser's error page.
+
+### 38. Workouts can be shared by public link
+
+The maintainer asked for it in issue #22 and settled the open points on 2026-12-24. This reverses PLAN's original "no sharing" non-goal for one case, a read-only link to one workout. Feeds, friends and profiles stay out. Built in M16 and M17.
+
+- **Links are live and last until the owner stops sharing** or deletes the workout. A frozen copy was rejected: it would go stale after an edit, or make every save update a second item.
+- **The workout id is the link's key.** It already has 74 random bits, and nothing is public until the owner shares it. A separate random token would have to be stored on the owner's side too, to be found again. The accepted cost is that sharing the same workout again revives the old link.
+- **Previous bests are public, notes are not.** The page is meant to match the summary screen, which shows previous bests and has no notes.
+- **The public read makes two single-item reads,** an exception to priority 3's one-query rule. Finding the workout from its id in one read would need an index (D8 has none) or the owner's id in the link.
+- **The public route has its own throttle** (2 per second, burst 10), so a stranger can't use up the 5 RCU that saves depend on.
+- **A hash route, so chat apps preview the link as plain "Tetsu".** They never see the part after `#`. A preview with the workout's numbers would need HTML rendered on the server, and is out of scope.
+- **Sharing comes before custom exercises (M15),** which then also has to send their names and muscles to the shared page.
