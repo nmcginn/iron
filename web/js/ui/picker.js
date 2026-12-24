@@ -18,7 +18,7 @@ const REGION_LABEL = new Map(REGIONS.map((r) => [r.id, r.label]));
 /**
  * @param {HTMLElement} root
  * @param {import("../main.js").Ctx} ctx
- * @param {import("./slot.js").Slot} slot
+ * @param {import("./slot.js").PickerSlot} slot
  * @returns {() => void} unmount
  */
 export function mountPicker(root, ctx, slot) {
@@ -101,7 +101,7 @@ export function mountPicker(root, ctx, slot) {
     if (!w) return ctx.navigate(slot.exitPath);
     const next = addExercise(w, id, ctx.store.loadStats());
     if (next === w && !w.exercises.some((e) => e.exercise_id === id)) {
-      return warn("A workout can have up to 30 exercises. Finish this one, then start another.");
+      return warn(slot.words.full);
     }
     if (next !== w) {
       const saved = slot.save(next);
@@ -145,7 +145,7 @@ export function mountPicker(root, ctx, slot) {
       },
       h("span", { class: "result-name" }, e.name),
       h("span", { class: "dim" }, `${e.equipment} · ${regions}`),
-      ...(inWorkout ? [h("span", { class: "tag" }, "In workout")] : []),
+      ...(inWorkout ? [h("span", { class: "tag" }, slot.words.inIt)] : []),
     );
     if (!isCustomId(e.id)) return pickIt;
     const edit = btn("btn-quiet result-edit", "Edit", () => openForm(e.id));

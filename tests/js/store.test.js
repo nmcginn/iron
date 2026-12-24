@@ -404,3 +404,32 @@ test("corrupt preferences or a corrupt rest give the default, and no copy is kep
   assert.equal(store.loadRest(), null);
   assert.equal(storage.data.size, 2);
 });
+
+test("routines survive a reload, and corrupt ones never touch the active workout or the queue", () => {
+  const storage = fakeStorage();
+  const log = quietLog();
+  const store = createStore(storage, log);
+  assert.equal(store.loadRoutines(), null);
+  const routines = {
+    routines: [{ id: "r1", name: "Push day", exercise_ids: ["0025", "c_1"] }],
+    unsaved_routine_ids: ["r1"],
+  };
+  assert.deepEqual(store.saveRoutines(routines), { ok: true });
+  assert.deepEqual(createStore(storage, log).loadRoutines(), routines);
+  assert.equal(KEYS.routines, "tetsu.routines.v1");
+
+  store.saveActive(active);
+  store.enqueuePending(finished("p1"));
+  for (const bad of ["{not json", "[]", "null", '{"routines":[{"id":"r1"}]}']) {
+    storage.data.set(KEYS.routines, bad);
+    const others = [...storage.data].filter(([k]) => k !== KEYS.routines);
+    assert.equal(store.loadRoutines(), null, bad);
+    assert.deepEqual(store.saveRoutines(routines), { ok: true }, "the next save repairs it");
+    assert.deepEqual(
+      [...storage.data].filter(([k]) => k !== KEYS.routines),
+      others,
+    );
+    assert.deepEqual(store.loadActive(), active);
+    assert.equal(store.loadPending()[0]?.id, "p1");
+  }
+});
