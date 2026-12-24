@@ -2,9 +2,10 @@
 
 /**
  * @typedef {import("../core/regions.js").Region} Region
- * @typedef {{id: string, name: string, equipment: string, equipment_detail: string,
- *   target: string, primary: Region[], secondary: Region[]}} Exercise
- * @typedef {{ok: true, catalog: Exercise[], byId: Map<string, Exercise>} | {ok: false, message: string}} CatalogResult
+ * @typedef {{id: string, name: string, equipment: string, primary: Region[], secondary: Region[]}} Exercise
+ *   what the app uses of an exercise. The file has a little more, and a custom exercise has
+ *   exactly this.
+ * @typedef {{ok: true, catalog: Exercise[]} | {ok: false, message: string}} CatalogResult
  */
 
 /** @returns {Promise<CatalogResult>} */
@@ -16,7 +17,7 @@ export async function loadCatalog() {
     /** @type {Exercise[]} */
     const catalog = body.exercises;
     if (!Array.isArray(catalog)) throw new Error("no exercises list");
-    return { ok: true, catalog, byId: new Map(catalog.map((e) => [e.id, e])) };
+    return { ok: true, catalog };
   } catch {
     return {
       ok: false,

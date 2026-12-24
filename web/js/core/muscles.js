@@ -1,5 +1,5 @@
 // Which muscle regions a set of exercises works (PLAN § Muscle map). Pure: the caller passes
-// the catalog, so custom exercises (M15) work the same way once they are merged into it.
+// the catalog, so custom exercises work the same way once they are merged into it.
 
 import { REGIONS } from "./regions.js";
 

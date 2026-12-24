@@ -229,10 +229,12 @@ export function mountHistoryDetail(root, ctx, id) {
     void load();
   });
   const unsubscribe = ctx.sync.subscribe(render);
+  const offExercises = ctx.customExercises.subscribe(render);
   return () => {
     unmounted = true;
     offSaved();
     unsubscribe();
+    offExercises();
     banner.destroy();
   };
 }

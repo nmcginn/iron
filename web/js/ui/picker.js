@@ -1,8 +1,10 @@
 // Exercise picker. Search is core's `searchExercises`; this file draws what it returns, one
 // page at a time, because building 1,000 buttons per keystroke is slower than the search.
 
+import { EQUIPMENT, isCustomId } from "../core/custom-exercises.js";
 import { REGIONS } from "../core/regions.js";
 import { muscleLoad } from "../core/muscles.js";
+import { NEW_EXERCISE } from "../core/routes.js";
 import { searchExercises } from "../core/search.js";
 import { addExercise } from "../core/workout.js";
 import { createBodyMapPanel } from "./bodymap.js";
@@ -10,15 +12,7 @@ import { btn, h } from "./dom.js";
 
 const DEBOUNCE_MS = 50;
 const PAGE = 60;
-const CHIPS = [
-  ["all", "All"],
-  ["cable", "Cable"],
-  ["bodyweight", "Bodyweight"],
-  ["dumbbell", "Dumbbell"],
-  ["barbell", "Barbell"],
-  ["band", "Band"],
-  ["kettlebell", "Kettlebell"],
-];
+const CHIPS = [{ id: "all", label: "All" }, ...EQUIPMENT];
 const REGION_LABEL = new Map(REGIONS.map((r) => [r.id, r.label]));
 
 /**
@@ -35,8 +29,9 @@ export function mountPicker(root, ctx, slot) {
   }
   const initial = active;
   const stats = ctx.store.loadStats();
-  let equipment = "all";
-  let query = "";
+  // Coming back from the exercise form, carry on with the same search.
+  let { query, equipment } = ctx.search ?? { query: "", equipment: "all" };
+  ctx.search = null;
   let shown = PAGE;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let debounce;
@@ -49,12 +44,15 @@ export function mountPicker(root, ctx, slot) {
   };
   const list = h("div", { class: "results" });
   const map = createBodyMapPanel();
-  const inWorkoutLoad = muscleLoad(
-    initial.exercises.map((e) => e.exercise_id),
-    ctx.byId,
-  );
+  const loadOfWorkout = () =>
+    muscleLoad(
+      initial.exercises.map((e) => e.exercise_id),
+      ctx.byId,
+    );
+  let inWorkoutLoad = loadOfWorkout();
   const search = h("input", {
     class: "search",
+    value: query,
     type: "search",
     placeholder: "Search exercises",
     "aria-label": "Search exercises",
@@ -71,7 +69,7 @@ export function mountPicker(root, ctx, slot) {
     },
   });
   const chipBar = h("div", { class: "chips", role: "group", "aria-label": "Equipment" });
-  for (const [id, label] of CHIPS) {
+  for (const { id, label } of CHIPS) {
     chipBar.append(
       h(
         "button",
@@ -81,7 +79,7 @@ export function mountPicker(root, ctx, slot) {
           "aria-pressed": String(id === equipment),
           dataset: { equipment: id },
           onclick: () => {
-            equipment = id ?? "all";
+            equipment = id;
             shown = PAGE;
             for (const chip of chipBar.children) {
               chip.setAttribute(
@@ -123,10 +121,16 @@ export function mountPicker(root, ctx, slot) {
     map.update(inWorkoutLoad);
   }
 
+  /** @param {string} exerciseId one of theirs, or NEW_EXERCISE */
+  function openForm(exerciseId) {
+    ctx.search = { query: search.value.trim(), equipment };
+    ctx.navigate(`${slot.pickerPath}/${encodeURIComponent(exerciseId)}`);
+  }
+
   /** @param {import("../io/catalog.js").Exercise} e @param {boolean} inWorkout */
   function result(e, inWorkout) {
     const regions = e.primary.map((r) => REGION_LABEL.get(r) ?? r).join(", ");
-    return h(
+    const pickIt = h(
       "button",
       {
         class: "result",
@@ -143,6 +147,10 @@ export function mountPicker(root, ctx, slot) {
       h("span", { class: "dim" }, `${e.equipment} · ${regions}`),
       ...(inWorkout ? [h("span", { class: "tag" }, "In workout")] : []),
     );
+    if (!isCustomId(e.id)) return pickIt;
+    const edit = btn("btn-quiet result-edit", "Edit", () => openForm(e.id));
+    edit.setAttribute("aria-label", `Edit ${e.name}`);
+    return h("div", { class: "result-row" }, pickIt, edit);
   }
 
   function draw() {
@@ -160,7 +168,11 @@ export function mountPicker(root, ctx, slot) {
     list.append(h("h2", null, heading));
     if (results.length === 0) {
       list.append(
-        h("p", { class: "dim" }, "Nothing matches. Try fewer letters or pick All equipment."),
+        h(
+          "p",
+          { class: "dim" },
+          "Nothing matches. Try fewer letters, pick All equipment, or make your own.",
+        ),
       );
     }
     for (const r of results.slice(0, shown)) {
@@ -178,6 +190,7 @@ export function mountPicker(root, ctx, slot) {
         ),
       );
     }
+    list.append(btn("btn-secondary btn-block", "New exercise", () => openForm(NEW_EXERCISE)));
   }
 
   root.replaceChildren(
@@ -194,5 +207,12 @@ export function mountPicker(root, ctx, slot) {
     list,
   );
   draw();
-  return () => clearTimeout(debounce);
+  const offExercises = ctx.customExercises.subscribe(() => {
+    inWorkoutLoad = loadOfWorkout();
+    draw();
+  });
+  return () => {
+    clearTimeout(debounce);
+    offExercises();
+  };
 }

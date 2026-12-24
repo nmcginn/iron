@@ -19,14 +19,15 @@ use aws_sdk_dynamodb::operation::transact_write_items::TransactWriteItemsError;
 use aws_sdk_dynamodb::types::{
     AttributeValue, CancellationReason, Delete, KeysAndAttributes, Put, TransactWriteItem,
 };
-use tetsu_core::{Stats, Workout};
+use tetsu_core::{CustomExercise, ExerciseId, Stats, Workout};
 use uuid::Uuid;
 
-use crate::store::{Change, Loaded, Store, StoreError, StoredWorkout};
+use crate::store::{Change, Loaded, Shared, Store, StoreError, StoredWorkout};
 
 type Item = HashMap<String, AttributeValue>;
 
 const WORKOUT_PREFIX: &str = "WORKOUT#";
+const CUSTOM_EXERCISE_PREFIX: &str = "CUSTOMEX#";
 const STATS_SK: &str = "STATS";
 const SHARE_SK: &str = "SHARE";
 
@@ -51,6 +52,10 @@ pub fn user_pk(user: &str) -> String {
 
 pub fn workout_sk(id: Uuid) -> String {
     format!("{WORKOUT_PREFIX}{id}")
+}
+
+pub fn custom_exercise_sk(id: &ExerciseId) -> String {
+    format!("{CUSTOM_EXERCISE_PREFIX}{id}")
 }
 
 fn s(value: impl Into<String>) -> AttributeValue {
@@ -159,6 +164,20 @@ pub fn share_to_item(owner: &str, id: Uuid) -> Item {
 /// If the item has no owner.
 pub fn item_to_share_owner(item: &Item) -> Result<&str, StoreError> {
     text(item, "owner")
+}
+
+/// # Errors
+/// If the exercise cannot be serialised, which would be a bug.
+pub fn custom_exercise_to_item(user: &str, e: &CustomExercise) -> Result<Item, StoreError> {
+    let mut item = key(user, custom_exercise_sk(&e.id));
+    item.insert("exercise".into(), s(json(e)?));
+    Ok(item)
+}
+
+/// # Errors
+/// If the stored attribute is missing or not valid JSON for its type.
+pub fn item_to_custom_exercise(item: &Item) -> Result<CustomExercise, StoreError> {
+    from_json(text(item, "exercise")?, "exercise")
 }
 
 fn json<T: serde::Serialize>(value: &T) -> Result<String, StoreError> {
@@ -306,6 +325,15 @@ pub fn workout_with_share(
     Ok(workout.map(|w| (w, shared)))
 }
 
+/// What else to read for a visitor: the owner's exercises that this workout uses. Empty for most
+/// workouts, and then nothing more is read.
+pub fn shared_exercise_keys(owner: &str, stored: &StoredWorkout) -> Vec<Item> {
+    stored
+        .custom_exercise_ids()
+        .map(|id| key(owner, custom_exercise_sk(id)))
+        .collect()
+}
+
 /// Why a cancelled transaction was cancelled. The workout half has no condition, so a
 /// failed condition can only be the stats version moving: someone else saved in between.
 /// `TransactionConflict` is DynamoDB saying another transaction is touching the same item
@@ -372,10 +400,12 @@ impl DynamoStore {
     }
 
     /// Several items in one round trip (priority 3), in no particular order.
-    async fn batch_get(&self, keys: [Item; 2]) -> Result<Vec<Item>, StoreError> {
+    /// `consistent` is as for `get_item`. DynamoDB takes up to 100 keys; a workout has at most 30
+    /// exercises.
+    async fn batch_get(&self, keys: Vec<Item>, consistent: bool) -> Result<Vec<Item>, StoreError> {
         let keys = KeysAndAttributes::builder()
-            .set_keys(Some(keys.into()))
-            .consistent_read(true)
+            .set_keys(Some(keys))
+            .consistent_read(consistent)
             .build()
             .map_err(|e| StoreError::Backend(e.to_string()))?;
         let out = self
@@ -388,13 +418,14 @@ impl DynamoStore {
         batch_items(out, &self.table)
     }
 
-    /// Every item under `begins_with(sk, "WORKOUT#")`, newest first, following pages until
-    /// `limit` items are collected (or the partition ends).
-    async fn query_workouts(
+    /// Every item under `begins_with(sk, prefix)`, last first (for workouts, newest first),
+    /// following pages until `limit` items are collected (or there are no more).
+    async fn query(
         &self,
         user: &str,
+        prefix: &str,
         limit: Option<usize>,
-        after: Option<Uuid>,
+        after_sk: Option<String>,
         projection: &[&str],
     ) -> Result<Vec<Item>, StoreError> {
         if limit == Some(0) {
@@ -410,7 +441,7 @@ impl DynamoStore {
             .collect::<Vec<_>>()
             .join(", ");
         let mut items = Vec::new();
-        let mut start = after.map(|id| key(user, workout_sk(id)));
+        let mut start = after_sk.map(|sk| key(user, sk));
         loop {
             let mut q = self
                 .client
@@ -418,7 +449,7 @@ impl DynamoStore {
                 .table_name(&self.table)
                 .key_condition_expression("pk = :pk AND begins_with(sk, :prefix)")
                 .expression_attribute_values(":pk", s(user_pk(user)))
-                .expression_attribute_values(":prefix", s(WORKOUT_PREFIX))
+                .expression_attribute_values(":prefix", s(prefix))
                 .projection_expression(&projection)
                 .set_expression_attribute_names(Some(names.clone()))
                 .scan_index_forward(false)
@@ -451,7 +482,7 @@ impl Store for DynamoStore {
     /// One `BatchGetItem` for the stats and the workout: one round trip (priority 3).
     async fn load(&self, user: &str, id: Uuid) -> Result<Loaded, StoreError> {
         let items = self
-            .batch_get([key(user, STATS_SK), key(user, workout_sk(id))])
+            .batch_get(vec![key(user, STATS_SK), key(user, workout_sk(id))], true)
             .await?;
         let sk_of = |item: &Item| match item.get("sk") {
             Some(AttributeValue::S(v)) => v.clone(),
@@ -493,7 +524,7 @@ impl Store for DynamoStore {
         id: Uuid,
     ) -> Result<Option<(StoredWorkout, bool)>, StoreError> {
         let items = self
-            .batch_get([key(user, workout_sk(id)), share_key(id)])
+            .batch_get(vec![key(user, workout_sk(id)), share_key(id)], true)
             .await?;
         workout_with_share(&items, user)
     }
@@ -514,17 +545,63 @@ impl Store for DynamoStore {
         )
     }
 
-    /// Two single-item reads, the documented exception to one query per request (D38).
-    async fn get_shared(&self, id: Uuid) -> Result<Option<StoredWorkout>, StoreError> {
+    /// Two single-item reads, the documented exception to one query per request (D38), and a
+    /// third read only for a workout with custom exercises in it.
+    async fn get_shared(&self, id: Uuid) -> Result<Option<Shared>, StoreError> {
         let Some(share) = self.get_item(share_key(id), false).await? else {
             return Ok(None);
         };
         let owner = item_to_share_owner(&share)?;
-        self.get_item(key(owner, workout_sk(id)), false)
-            .await?
-            .as_ref()
-            .map(item_to_workout)
-            .transpose()
+        let Some(item) = self.get_item(key(owner, workout_sk(id)), false).await? else {
+            return Ok(None);
+        };
+        let stored = item_to_workout(&item)?;
+        let keys = shared_exercise_keys(owner, &stored);
+        let exercises = if keys.is_empty() {
+            Vec::new()
+        } else {
+            self.batch_get(keys, false).await?
+        };
+        Ok(Some(Shared {
+            custom_exercises: exercises
+                .iter()
+                .map(item_to_custom_exercise)
+                .collect::<Result<_, _>>()?,
+            stored,
+        }))
+    }
+
+    async fn list_custom_exercises(&self, user: &str) -> Result<Vec<CustomExercise>, StoreError> {
+        let items = self
+            .query(user, CUSTOM_EXERCISE_PREFIX, None, None, &["exercise"])
+            .await?;
+        items.iter().map(item_to_custom_exercise).collect()
+    }
+
+    async fn put_custom_exercise(
+        &self,
+        user: &str,
+        exercise: &CustomExercise,
+    ) -> Result<(), StoreError> {
+        self.client
+            .put_item()
+            .table_name(&self.table)
+            .set_item(Some(custom_exercise_to_item(user, exercise)?))
+            .send()
+            .await
+            .map_err(backend)?;
+        Ok(())
+    }
+
+    async fn delete_custom_exercise(&self, user: &str, id: &ExerciseId) -> Result<(), StoreError> {
+        self.client
+            .delete_item()
+            .table_name(&self.table)
+            .set_key(Some(key(user, custom_exercise_sk(id))))
+            .send()
+            .await
+            .map_err(backend)?;
+        Ok(())
     }
 
     async fn list_workouts(
@@ -535,14 +612,22 @@ impl Store for DynamoStore {
     ) -> Result<Vec<StoredWorkout>, StoreError> {
         // A projection does not reduce read capacity, but it does shrink the response.
         let items = self
-            .query_workouts(user, Some(limit), after, &["workout", "summary"])
+            .query(
+                user,
+                WORKOUT_PREFIX,
+                Some(limit),
+                after.map(workout_sk),
+                &["workout", "summary"],
+            )
             .await?;
         items.iter().map(item_to_workout).collect()
     }
 
     /// The documented rebuild path (PLAN § Storage): the one request that reads everything.
     async fn all_workouts(&self, user: &str) -> Result<Vec<Workout>, StoreError> {
-        let items = self.query_workouts(user, None, None, &["workout"]).await?;
+        let items = self
+            .query(user, WORKOUT_PREFIX, None, None, &["workout"])
+            .await?;
         items
             .iter()
             .map(|item| from_json(text(item, "workout")?, "workout"))
@@ -972,5 +1057,49 @@ mod tests {
         assert_eq!(read(&[item, theirs]), Some((w, false)));
         assert_eq!(read(&[mine]), None, "a link left behind by a delete");
         assert_eq!(read(&[]), None);
+    }
+
+    // ---------- custom exercises ----------
+
+    const CUSTOM: &str = "c_0193d2c4-7a10-7000-8000-000000000001";
+
+    fn belt_squat() -> CustomExercise {
+        serde_json::from_value(json!({
+            "id": CUSTOM,
+            "name": "ベルトスクワット \"Titan\"",
+            "equipment": "cable",
+            "primary": ["quads"],
+            "secondary": ["glutes", "upper_back"],
+        }))
+        .expect("fixture is a valid exercise")
+    }
+
+    #[test]
+    fn a_custom_exercise_survives_a_round_trip_through_its_item() {
+        let item = custom_exercise_to_item(USER, &belt_squat()).expect("marshals");
+        assert_eq!(text_of(&item, "pk"), "USER#7b2c-user");
+        assert_eq!(text_of(&item, "sk"), format!("CUSTOMEX#{CUSTOM}"));
+        assert_eq!(item.len(), 3);
+        assert_eq!(
+            item_to_custom_exercise(&item).expect("unmarshals"),
+            belt_squat()
+        );
+        assert!(matches!(
+            item_to_custom_exercise(&key(USER, "CUSTOMEX#x")),
+            Err(StoreError::Backend(_))
+        ));
+    }
+
+    #[test]
+    fn a_visitor_costs_a_third_read_only_for_a_workout_with_custom_exercises() {
+        let mut w = workout(ID, "", &json!([{"weight_lb": 100, "reps": 10}]));
+        assert!(shared_exercise_keys(USER, &stored(w.clone())).is_empty());
+
+        w.exercises[1].exercise_id = belt_squat().id;
+        assert_eq!(
+            shared_exercise_keys(USER, &stored(w)),
+            [key(USER, format!("CUSTOMEX#{CUSTOM}"))],
+            "the owner's partition, and only the exercise it uses"
+        );
     }
 }

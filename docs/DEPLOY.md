@@ -145,6 +145,8 @@ Tick each one on the real site:
   "This link doesn't work."
 - [ ] Send a shared link to yourself in each chat app you use: a card appears with the muscle map and
   the weight lifted. If one shows a plain "Tetsu", note which app, because each reads links its own way.
+- [ ] In the exercise picker, tap **New exercise**, make one and log a set with it. On another phone or
+  browser signed in to the same account, it is in the picker by name.
 
 If the last two assumptions turn out to be wrong, note it in a PR comment; the next night's session
 will fix the app.

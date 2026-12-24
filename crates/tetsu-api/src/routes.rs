@@ -1,4 +1,5 @@
-//! The `/api` handlers for stats, workouts and sharing (PLAN § API, § Storage, § Sharing).
+//! The `/api` handlers for stats, workouts, sharing and custom exercises (PLAN § API, § Storage,
+//! § Sharing, § Custom exercises).
 //!
 //! Saving has two paths. The common one, a workout newer than everything stored, folds
 //! into the current stats in one step. Anything else (an edit, a delete, a back-dated
@@ -18,14 +19,17 @@ use axum::{
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
-use tetsu_core::{Stats, Summary, Workout, summarize, validate};
+use tetsu_core::{
+    CustomExercise, ExerciseId, Stats, Summary, Workout, summarize, validate,
+    validate_custom_exercise,
+};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
     AppState, UserId,
     error::ApiError,
-    store::{Change, StoreError, StoredWorkout},
+    store::{Change, Shared, StoreError, StoredWorkout},
 };
 
 /// PLAN § API: bodies over 256 KB are refused with 413.
@@ -50,6 +54,11 @@ pub fn routes() -> Router<AppState> {
             put(put_share).delete(delete_share),
         )
         .route("/api/shared/{id}", get(get_shared))
+        .route("/api/exercises/custom", get(list_custom_exercises))
+        .route(
+            "/api/exercises/custom/{id}",
+            put(put_custom_exercise).delete(delete_custom_exercise),
+        )
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
@@ -245,6 +254,8 @@ pub(crate) struct SharedWorkout {
     #[serde(with = "time::serde::rfc3339")]
     started_at: OffsetDateTime,
     pub(crate) summary: Summary,
+    /// Only the ones this workout uses: a visitor has no other way to know their names.
+    pub(crate) custom_exercises: Vec<CustomExercise>,
 }
 
 /// Reads user data without a user, as does the link's preview (`preview.rs`). These must never
@@ -273,15 +284,85 @@ pub(crate) async fn find_shared(
         .ok()
         .and_then(|Path(raw)| Uuid::parse_str(&raw).ok())
         .ok_or(ApiError::DeadLink)?;
-    let stored = state.store.get_shared(id).await.map_err(|cause| {
+    let shared = state.store.get_shared(id).await.map_err(|cause| {
         tracing::error!(%cause, "store error on a shared link");
         ApiError::SharedUnavailable
     })?;
-    let StoredWorkout { workout, summary } = stored.ok_or(ApiError::DeadLink)?;
+    let Shared {
+        stored: StoredWorkout { workout, summary },
+        custom_exercises,
+    } = shared.ok_or(ApiError::DeadLink)?;
     Ok(SharedWorkout {
         started_at: workout.started_at,
         summary,
+        custom_exercises,
     })
+}
+
+#[derive(Serialize)]
+struct CustomExerciseList {
+    items: Vec<CustomExercise>,
+}
+
+async fn list_custom_exercises(
+    State(state): State<AppState>,
+    UserId(user): UserId,
+) -> Result<Json<CustomExerciseList>, ApiError> {
+    let items = state.store.list_custom_exercises(&user).await?;
+    Ok(Json(CustomExerciseList { items }))
+}
+
+/// Replies with the exercise as it was stored, which may be tidier than what was sent.
+async fn put_custom_exercise(
+    State(state): State<AppState>,
+    UserId(user): UserId,
+    Path(raw_id): Path<String>,
+    body: Result<Bytes, BytesRejection>,
+) -> Result<Json<CustomExercise>, ApiError> {
+    let id = parse_custom_id(&raw_id)?;
+    let unreadable = |why: &dyn std::fmt::Display| {
+        ApiError::BadRequest(format!(
+            "The exercise couldn't be read ({why}). Update the app and try again."
+        ))
+    };
+    let bytes = body.map_err(|rejection| {
+        if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            ApiError::ExerciseTooLarge
+        } else {
+            unreadable(&"it was cut short")
+        }
+    })?;
+    let exercise: CustomExercise = serde_json::from_slice(&bytes).map_err(|e| unreadable(&e))?;
+    if exercise.id != id {
+        return Err(ApiError::BadRequest(
+            "The id in the address doesn't match the id inside the exercise. Update the app and try again."
+                .to_owned(),
+        ));
+    }
+    let exercise = validate_custom_exercise(exercise)?;
+    state.store.put_custom_exercise(&user, &exercise).await?;
+    Ok(Json(exercise))
+}
+
+async fn delete_custom_exercise(
+    State(state): State<AppState>,
+    UserId(user): UserId,
+    Path(raw_id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let id = parse_custom_id(&raw_id)?;
+    state.store.delete_custom_exercise(&user, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn parse_custom_id(raw: &str) -> Result<ExerciseId, ApiError> {
+    ExerciseId::new(raw)
+        .ok()
+        .filter(ExerciseId::is_custom)
+        .ok_or_else(|| {
+            ApiError::BadRequest(format!(
+                "\"{raw}\" isn't the id of an exercise you made. Those look like c_0193d2c4-7a10-7000-8000-000000000000."
+            ))
+        })
 }
 
 #[derive(Deserialize)]

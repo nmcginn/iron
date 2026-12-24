@@ -31,10 +31,11 @@ function section(title, items) {
  * Make one per visit to a screen and call `update` as often as needed: the count-up runs once,
  * and the map's SVG is built once and then only recoloured.
  *
- * @param {{byId: ReadonlyMap<string, import("../core/muscles.js").Worked>}} deps the catalog
+ * @param {{byId: ReadonlyMap<string, import("../core/muscles.js").Worked>}} exercises read on every
+ *   `update`, because `ctx.byId` is replaced when the person's own exercises change
  * @returns {{el: HTMLElement, update: (view: SummaryView) => void, destroy: () => void}}
  */
-export function createSummaryBody({ byId }) {
+export function createSummaryBody(exercises) {
   const el = h("div", null);
   let shown = /** @type {SummaryView | null} */ (null);
   let map = /** @type {ReturnType<typeof createBodyMapPanel> | null} */ (null);
@@ -64,7 +65,7 @@ export function createSummaryBody({ byId }) {
 
   /** @param {SummaryView} v @returns {HTMLElement | null} null when there is nothing to light */
   function mapFor(v) {
-    const load = muscleLoad(v.exerciseIds, byId);
+    const load = muscleLoad(v.exerciseIds, exercises.byId);
     if (load.size === 0) return null;
     map ??= createBodyMapPanel({ verb: "Worked" });
     map.update(load);

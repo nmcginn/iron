@@ -310,3 +310,14 @@ The maintainer asked for previews and chose the muscle map from five mocked-up d
 - **The site's address comes from `SITE_URL`.** Picture addresses must be absolute, and CloudFront doesn't pass on the host that was asked for.
 - **Accepted: a card already in a chat outlives Stop sharing.** Chat apps keep their own copy. The Share panel says so.
 - **The drawing crates are built for speed, not size.** It cut a card from about 88 to 55 ms on a full core. The Lambda's 256 MB gets roughly a seventh of one, so expect around 0.4 s there; this hasn't been measured on AWS.
+
+### 42. Custom exercises (M15)
+
+- **They are local-first, though the roadmap only asked for a cache.** The gym has bad Wi-Fi, and an exercise that can't be made there is no use. The phone keeps a list of what the server hasn't been told, and a fetch never drops those. Saves, fetches and deletes take turns, so a fetch can't lose a new exercise and a late save can't bring back a deleted one.
+- **Edit and Delete are in the app too.** The roadmap named only the form for making one, but a typo that can never be fixed would sit in the picker for good. Delete needs a connection: one kept for later could be undone by another phone's edit.
+- **Saving goes back to the picker, not straight into the workout.** The new exercise is the top result, so it is one more tap, and the same whether it was made or edited.
+- **The body map has the same choices as buttons under it.** Forearms and biceps on a 380 px screen are nowhere near 44 px wide.
+- **Names stay out of the card's picture.** Its font has Latin letters only. A name reaches just the preview's description, which the chat app draws in its own fonts, so any script works.
+- **A shared workout's own exercises are never added to the visitor's.** They live only on that screen.
+- **Accepted: the open routes can now pass 5 RCU.** Each custom exercise in a shared workout costs half a unit more per view, so a workout with two of them costs 2, and 8 a second at the full 4 requests. Only a flood on such a link gets there, and a throttled save stays on the phone and retries. A `Query` over all of the owner's exercises would usually cost less for two or more, but the roadmap asked for `BatchGetItem`, which never reads the ones that aren't shared.
+- **Accepted: "Deleted exercise" can flash on a new phone,** until the list arrives a moment after the workout.

@@ -14,9 +14,10 @@ use axum::{
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tetsu_api::{
-    AppState, AuthMode, Change, Loaded, MemoryStore, Store, StoreError, StoredWorkout, router,
+    AppState, AuthMode, Change, Loaded, MemoryStore, Shared, Store, StoreError, StoredWorkout,
+    router,
 };
-use tetsu_core::{Stats, Workout};
+use tetsu_core::{CustomExercise, ExerciseId, Stats, Workout};
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -195,6 +196,17 @@ async fn every_route_but_health_and_shared_needs_a_user() {
         (Method::DELETE, a_path.clone(), None),
         (Method::PUT, format!("{a_path}/share"), None),
         (Method::DELETE, format!("{a_path}/share"), None),
+        (Method::GET, "/api/exercises/custom".to_owned(), None),
+        (
+            Method::PUT,
+            format!("/api/exercises/custom/{}", custom_id(1)),
+            Some(exercise(1, "Belt Squat").to_string()),
+        ),
+        (
+            Method::DELETE,
+            format!("/api/exercises/custom/{}", custom_id(1)),
+            None,
+        ),
     ];
     for (method, uri, body) in cases {
         for auth in [
@@ -937,7 +949,8 @@ async fn a_visitor_sees_the_start_time_and_summary_and_nothing_else() {
     let body = res.json();
     let mut keys: Vec<&String> = body.as_object().unwrap().keys().collect();
     keys.sort();
-    assert_eq!(keys, ["started_at", "summary"]);
+    assert_eq!(keys, ["custom_exercises", "started_at", "summary"]);
+    assert_eq!(body["custom_exercises"], json!([]));
     assert_eq!(body["started_at"], "2026-12-02T17:00:00Z");
     // The same numbers the owner sees: 110 x 10 against a best of 100 x 10.
     assert_eq!(body["summary"], saved["summary"]);
@@ -1059,6 +1072,200 @@ async fn sharing_a_missing_workout_is_404_and_a_malformed_id_is_400() {
         let res = call(&api.app, method, uri, Some(ME), None).await;
         assert_eq!(res.status, 400);
     }
+}
+
+// ---------- custom exercises ----------
+
+fn custom_id(n: u128) -> String {
+    format!("c_{}", id(n))
+}
+
+/// A cable exercise for the quads that also works the glutes.
+fn exercise(n: u128, name: &str) -> Value {
+    json!({
+        "id": custom_id(n),
+        "name": name,
+        "equipment": "cable",
+        "primary": ["quads"],
+        "secondary": ["glutes"],
+    })
+}
+
+impl Api {
+    async fn put_exercise_as(&self, auth: &str, e: &Value) -> Reply {
+        let uri = format!("/api/exercises/custom/{}", e["id"].as_str().unwrap());
+        call(
+            &self.app,
+            Method::PUT,
+            &uri,
+            Some(auth),
+            Some(e.to_string()),
+        )
+        .await
+    }
+    async fn delete_exercise_as(&self, auth: &str, raw_id: &str) -> Reply {
+        let uri = format!("/api/exercises/custom/{raw_id}");
+        call(&self.app, Method::DELETE, &uri, Some(auth), None).await
+    }
+    async fn exercises_of(&self, auth: &str) -> Value {
+        let res = self.get_as(auth, "/api/exercises/custom").await;
+        assert_eq!(res.status, 200);
+        res.json()
+    }
+}
+
+#[tokio::test]
+async fn a_custom_exercise_is_created_listed_replaced_and_deleted() {
+    let api = api();
+    assert_eq!(api.exercises_of(ME).await, json!({"items": []}));
+
+    let made = exercise(1, "Titan Belt Squat");
+    for _ in 0..2 {
+        let res = api.put_exercise_as(ME, &made).await;
+        assert_eq!(res.status, 200, "{}", res.text);
+        assert_eq!(res.json(), made);
+    }
+    assert_eq!(api.exercises_of(ME).await, json!({"items": [made]}));
+
+    let renamed = exercise(1, "Belt Squat");
+    api.put_exercise_as(ME, &renamed).await;
+    api.put_exercise_as(ME, &exercise(2, "Sled Drag")).await;
+    let items = api.exercises_of(ME).await["items"].clone();
+    assert_eq!(items, json!([renamed, exercise(2, "Sled Drag")]));
+
+    for _ in 0..2 {
+        let res = api.delete_exercise_as(ME, &custom_id(1)).await;
+        assert_eq!(res.status, 204);
+        assert!(res.text.is_empty());
+    }
+    let items = api.exercises_of(ME).await["items"].clone();
+    assert_eq!(items, json!([exercise(2, "Sled Drag")]));
+}
+
+#[tokio::test]
+async fn a_custom_exercise_is_stored_and_returned_tidied() {
+    let api = api();
+    let mut e = exercise(1, "  Titan   Belt Squat ");
+    e["secondary"] = json!(["glutes", "quads", "glutes"]);
+    let tidy = exercise(1, "Titan Belt Squat");
+    assert_eq!(api.put_exercise_as(ME, &e).await.json(), tidy);
+    assert_eq!(api.exercises_of(ME).await, json!({"items": [tidy]}));
+}
+
+#[tokio::test]
+async fn a_bad_custom_exercise_is_400_and_says_what_to_change() {
+    let api = api();
+    for (field, value, says) in [
+        ("name", json!("  "), "no name"),
+        ("name", json!("x".repeat(61)), "limit is 60"),
+        ("primary", json!([]), "main muscle"),
+        ("primary", json!(["ankles"]), "couldn't be read"),
+        ("equipment", json!("treadmill"), "couldn't be read"),
+        ("id", json!(custom_id(2)), "doesn't match"),
+    ] {
+        let mut e = exercise(1, "Belt Squat");
+        e[field] = value;
+        let uri = format!("/api/exercises/custom/{}", custom_id(1));
+        let res = call(&api.app, Method::PUT, &uri, Some(ME), Some(e.to_string())).await;
+        assert_eq!(res.status, 400, "{field}: {}", res.text);
+        let message = res.json()["error"].as_str().unwrap().to_owned();
+        assert!(message.contains(says), "{field}: {message}");
+    }
+    for raw_id in ["0007", "nope", "c_nope", "%FF"] {
+        let mut e = exercise(1, "Belt Squat");
+        e["id"] = json!(raw_id);
+        assert_eq!(api.put_exercise_as(ME, &e).await.status, 400, "{raw_id}");
+        assert_eq!(api.delete_exercise_as(ME, raw_id).await.status, 400);
+    }
+    let huge = exercise(1, &"x".repeat(300 * 1024));
+    let res = api.put_exercise_as(ME, &huge).await;
+    assert_eq!(res.status, 413);
+    assert!(!res.text.contains("workout"), "{}", res.text);
+    assert_eq!(api.exercises_of(ME).await, json!({"items": []}));
+}
+
+#[tokio::test]
+async fn custom_exercises_are_never_visible_or_changeable_across_users() {
+    let api = api();
+    let mine = exercise(1, "Titan Belt Squat");
+    api.put_exercise_as(ME, &mine).await;
+    assert_eq!(api.exercises_of(SOMEONE_ELSE).await, json!({"items": []}));
+
+    // The same id under another account is another exercise.
+    api.put_exercise_as(SOMEONE_ELSE, &exercise(1, "Theirs"))
+        .await;
+    assert_eq!(api.exercises_of(ME).await, json!({"items": [mine]}));
+    api.delete_exercise_as(SOMEONE_ELSE, &custom_id(1)).await;
+    assert_eq!(api.exercises_of(ME).await, json!({"items": [mine]}));
+}
+
+#[tokio::test]
+async fn deleting_a_custom_exercise_keeps_the_workouts_and_stats_that_use_it() {
+    let api = api();
+    api.put_exercise_as(ME, &exercise(1, "Titan Belt Squat"))
+        .await;
+    let w = workout_with(&custom_id(1), 1, 1, &[(100.0, 10)]);
+    let saved = api.put(&w).await.json();
+    api.delete_exercise_as(ME, &custom_id(1)).await;
+
+    let read = api.get(&format!("/api/workouts/{}", id(1))).await;
+    assert_eq!(read.status, 200);
+    assert_eq!(read.json()["workout"], saved["workout"]);
+    assert_eq!(read.json()["summary"], saved["summary"]);
+    let stats = api.get("/api/stats").await.json();
+    assert_eq!(stats["exercises"][custom_id(1)]["times_done"], 1);
+}
+
+#[tokio::test]
+async fn a_visitor_gets_only_the_custom_exercises_that_workout_uses() {
+    let api = api();
+    for (n, name) in [
+        (1, "Titan Belt Squat"),
+        (2, "Secret Zebra Curl"),
+        (3, "Gone"),
+    ] {
+        api.put_exercise_as(ME, &exercise(n, name)).await;
+    }
+    api.put_exercise_as(SOMEONE_ELSE, &exercise(1, "Not Mine"))
+        .await;
+    let mut w = workout_with(&custom_id(1), 1, 1, &[(100.0, 10)]);
+    let sets = w["exercises"][0]["sets"].clone();
+    for other in [custom_id(3), "0025".to_owned()] {
+        let entry = json!({"exercise_id": other, "sets": sets});
+        w["exercises"].as_array_mut().unwrap().push(entry);
+    }
+    api.put(&w).await;
+    api.share_as(ME, 1).await;
+    api.delete_exercise_as(ME, &custom_id(3)).await;
+
+    let shared = api.visit(&id(1).to_string()).await;
+    assert_eq!(shared.status, 200);
+    assert_eq!(
+        shared.json()["custom_exercises"],
+        json!([exercise(1, "Titan Belt Squat")])
+    );
+    let page = api.unfurl(&id(1).to_string()).await;
+    assert_eq!(tag(&page.text, "og:title"), "Chest, Quads: 3,000 lb");
+    assert_eq!(
+        tag(&page.text, "og:description"),
+        "1h 00m, 3 sets. Titan Belt Squat, Barbell Bench Press."
+    );
+    for reply in [shared.text, page.text] {
+        assert!(!reply.contains("Zebra") && !reply.contains("Not Mine"));
+    }
+}
+
+#[tokio::test]
+async fn a_custom_name_cannot_put_markup_into_the_preview_page() {
+    let api = api();
+    api.put_exercise_as(ME, &exercise(1, "\"><script>alert(1)</script>"))
+        .await;
+    api.put(&workout_with(&custom_id(1), 1, 1, &[(100.0, 10)]))
+        .await;
+    api.share_as(ME, 1).await;
+    let page = api.unfurl(&id(1).to_string()).await.text;
+    assert!(!page.contains("<script>alert"), "{page}");
+    assert!(page.contains("&quot;&gt;&lt;script&gt;alert(1)"), "{page}");
 }
 
 // ---------- listing ----------
@@ -1256,7 +1463,22 @@ impl Store for BrokenStore {
             "AccessDeniedException: arn:aws:dynamodb:secret".into(),
         ))
     }
-    async fn get_shared(&self, _: Uuid) -> Result<Option<StoredWorkout>, StoreError> {
+    async fn list_custom_exercises(&self, _: &str) -> Result<Vec<CustomExercise>, StoreError> {
+        Err(StoreError::Backend(
+            "AccessDeniedException: arn:aws:dynamodb:secret".into(),
+        ))
+    }
+    async fn put_custom_exercise(&self, _: &str, _: &CustomExercise) -> Result<(), StoreError> {
+        Err(StoreError::Backend(
+            "AccessDeniedException: arn:aws:dynamodb:secret".into(),
+        ))
+    }
+    async fn delete_custom_exercise(&self, _: &str, _: &ExerciseId) -> Result<(), StoreError> {
+        Err(StoreError::Backend(
+            "AccessDeniedException: arn:aws:dynamodb:secret".into(),
+        ))
+    }
+    async fn get_shared(&self, _: Uuid) -> Result<Option<Shared>, StoreError> {
         Err(StoreError::Backend(
             "AccessDeniedException: arn:aws:dynamodb:secret".into(),
         ))
@@ -1294,7 +1516,12 @@ async fn a_storage_failure_is_500_with_a_kind_message_and_no_internals() {
     let app = router(state);
     let w = workout(1, 1, &[(100.0, 10)]);
     let uri = format!("/api/workouts/{}", id(1));
+    let custom = format!("/api/exercises/custom/{}", custom_id(1));
+    let squat = exercise(1, "Belt Squat").to_string();
     let cases = [
+        call(&app, Method::GET, "/api/exercises/custom", Some(ME), None).await,
+        call(&app, Method::PUT, &custom, Some(ME), Some(squat)).await,
+        call(&app, Method::DELETE, &custom, Some(ME), None).await,
         call(&app, Method::GET, "/api/stats", Some(ME), None).await,
         call(&app, Method::GET, "/api/workouts", Some(ME), None).await,
         call(&app, Method::GET, &uri, Some(ME), None).await,

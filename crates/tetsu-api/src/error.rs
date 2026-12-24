@@ -7,7 +7,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde_json::json;
-use tetsu_core::ValidationError;
+use tetsu_core::{CustomExerciseError, ValidationError};
 
 use crate::store::StoreError;
 
@@ -18,6 +18,8 @@ pub enum ApiError {
     Unauthorized,
     #[error(transparent)]
     Invalid(#[from] ValidationError),
+    #[error(transparent)]
+    InvalidExercise(#[from] CustomExerciseError),
     /// 400 for everything else wrong with the request itself.
     #[error("{0}")]
     BadRequest(String),
@@ -45,6 +47,8 @@ pub enum ApiError {
         "That workout is too large to save (the limit is 256 KB). Shorten the notes or split it in two."
     )]
     TooLarge,
+    #[error("That exercise is too large to save (the limit is 256 KB). Shorten its name.")]
+    ExerciseTooLarge,
     /// 500. The cause is logged, never sent: it may name AWS internals.
     #[error("Something went wrong on our side. Your workout is safe on this phone; it will retry.")]
     Internal,
@@ -67,10 +71,12 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let status = match self {
             Self::Unauthorized => StatusCode::UNAUTHORIZED,
-            Self::Invalid(_) | Self::BadRequest(_) => StatusCode::BAD_REQUEST,
+            Self::Invalid(_) | Self::InvalidExercise(_) | Self::BadRequest(_) => {
+                StatusCode::BAD_REQUEST
+            }
             Self::NotFound | Self::DeadLink => StatusCode::NOT_FOUND,
             Self::Conflict | Self::ShareTaken => StatusCode::CONFLICT,
-            Self::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::TooLarge | Self::ExerciseTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Internal | Self::SharedUnavailable => StatusCode::INTERNAL_SERVER_ERROR,
         };
         (status, Json(json!({ "error": self.to_string() }))).into_response()

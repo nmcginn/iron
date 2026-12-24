@@ -18,6 +18,7 @@ const RECENT = 3;
  */
 export function mountHome(root, ctx) {
   ctx.historyPlace = null; // opening History from here starts at the top
+  ctx.search = null; // and so does the picker
   const active = ctx.store.loadActive();
   const draft = ctx.store.loadEditing();
   const stats = ctx.store.loadStats();

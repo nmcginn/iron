@@ -4,6 +4,7 @@
 // repaint the existing inputs in place, so a tap on ✓ is never lost to a re-render and a
 // half-typed number isn't clobbered. *Structure* changes (add/remove/move) rebuild the cards.
 
+import { exerciseName } from "../core/custom-exercises.js";
 import { formatClock, formatDay } from "../core/format.js";
 import {
   addSet,
@@ -30,6 +31,7 @@ import { btn, h } from "./dom.js";
  * @returns {() => void} unmount
  */
 export function mountWorkout(root, ctx, slot) {
+  ctx.search = null; // the picker starts afresh from here
   let w = slot.load();
   if (!w) {
     ctx.navigate(slot.exitPath);
@@ -153,11 +155,17 @@ export function mountWorkout(root, ctx, slot) {
     return { group, input };
   }
 
+  /** What the cards show that isn't in the workout itself. */
+  const exerciseFacts = () =>
+    JSON.stringify(w?.exercises.map((e) => ctx.byId.get(e.exercise_id) ?? null));
+  let drawnWith = "";
+
   function buildCards() {
     rows = [];
     cards.replaceChildren();
     const current = w;
     if (!current) return;
+    drawnWith = exerciseFacts();
     // Only structure changes (add, remove, reorder) can change which muscles are worked.
     map.update(
       muscleLoad(
@@ -170,7 +178,7 @@ export function mountWorkout(root, ctx, slot) {
     }
     current.exercises.forEach((ex, ei) => {
       const info = ctx.byId.get(ex.exercise_id);
-      const name = info?.name ?? "exercise";
+      const name = exerciseName(ex.exercise_id, ctx.byId);
       /** @type {typeof rows[number]} */
       const exRows = [];
       const list = h("ol", { class: "sets" });
@@ -216,7 +224,7 @@ export function mountWorkout(root, ctx, slot) {
             h(
               "div",
               null,
-              h("h2", null, info?.name ?? "Unknown exercise"),
+              h("h2", null, name),
               info ? h("p", { class: "dim" }, info.equipment) : null,
             ),
             h(
@@ -331,5 +339,12 @@ export function mountWorkout(root, ctx, slot) {
   );
   notes.value = w.notes;
   buildCards();
-  return () => clearInterval(interval);
+  const offExercises = ctx.customExercises.subscribe(() => {
+    // Rebuilding could lose a tap or a half-typed number, so only if a card here is now wrong.
+    if (exerciseFacts() !== drawnWith) buildCards();
+  });
+  return () => {
+    clearInterval(interval);
+    offExercises();
+  };
 }

@@ -29,7 +29,8 @@ resource "aws_apigatewayv2_stage" "default" {
   }
 
   # A shared link's page and picture (D41). Each reads the table like the route above, and at
-  # 1 a second each, all three together still stay under the table's 5 RCU.
+  # 1 a second each, all three together stay under the table's 5 RCU. A workout with custom
+  # exercises costs half a unit more for each, so a flood on one of those can go over (D42).
   route_settings {
     route_key              = aws_apigatewayv2_route.preview_page.route_key
     throttling_burst_limit = 10

@@ -10,6 +10,7 @@
 // Keys are `tetsu.<name>.v<N>`. A change to a stored shape means a new version and a
 // migration function in core.
 
+import { isSettings } from "../core/custom-exercises.js";
 import { isSummaryView } from "../core/summary-view.js";
 import { isActiveWorkout, isEditDraft } from "../core/workout.js";
 
@@ -18,6 +19,7 @@ export const KEYS = {
   editing: "tetsu.editing.v1", // changes to a past workout that haven't been saved yet
   pending: "tetsu.pending.v1",
   stats: "tetsu.stats.v1",
+  settings: "tetsu.settings.v1", // the exercises this person made
   // sessionStorage: the last summary shown, so a reload needs no network. v2 added the exercise
   // ids for the muscle map. A v1 copy has no migration: it is ignored and fetched again.
   summary: "tetsu.summary.v2",
@@ -271,6 +273,16 @@ export function createStore(storage, log = console, session = null) {
     /** @param {unknown} stats @returns {WriteResult} */
     saveStats(stats) {
       return write(KEYS.stats, stats);
+    },
+
+    /** @returns {import("../core/custom-exercises.js").Settings | null} */
+    loadSettings() {
+      return /** @type {any} */ (read(KEYS.settings, isSettings, null)) ?? null;
+    },
+
+    /** @param {import("../core/custom-exercises.js").Settings} settings @returns {WriteResult} */
+    saveSettings(settings) {
+      return write(KEYS.settings, settings);
     },
 
     /**

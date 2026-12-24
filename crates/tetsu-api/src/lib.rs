@@ -20,7 +20,7 @@ pub use dynamo::DynamoStore;
 pub use error::ApiError;
 pub use memory::MemoryStore;
 pub use routes::MAX_BODY_BYTES;
-pub use store::{Change, Loaded, Store, StoreError, StoredWorkout};
+pub use store::{Change, Loaded, Shared, Store, StoreError, StoredWorkout};
 
 /// Shared by every handler.
 #[derive(Clone)]

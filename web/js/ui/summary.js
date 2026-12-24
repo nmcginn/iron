@@ -28,6 +28,7 @@ export function mountSummary(root, ctx, id) {
   let view = ctx.store.loadSummaryView(id);
   let lookup = /** @type {"idle" | "running" | "failed"} */ ("idle");
   let adoptedFrom = /** @type {unknown} */ (null);
+  let fetched = /** @type {unknown} */ (null);
 
   /** @param {any} summary the server's Summary */
   function adopt(summary) {
@@ -48,8 +49,10 @@ export function mountSummary(root, ctx, id) {
       // Reloaded after the save, with nothing cached: ask the server.
       lookup = "running";
       void ctx.api.getWorkout(id).then((res) => {
-        if (res.ok) adopt(res.value.summary);
-        else lookup = "failed";
+        if (res.ok) {
+          fetched = res.value.summary;
+          adopt(fetched);
+        } else lookup = "failed";
         render();
       });
     }
@@ -88,10 +91,17 @@ export function mountSummary(root, ctx, id) {
   root.replaceChildren(h("h1", null, "Summary"), banner.el, body);
   render();
   const unsubscribe = ctx.sync.subscribe(render);
+  const offExercises = ctx.customExercises.subscribe(() => {
+    // The view holds names, so one drawn before the exercises arrived has to be made again.
+    const summary = adoptedFrom ?? fetched;
+    if (summary) adopt(summary);
+    render();
+  });
   return () => {
     unmounted = true;
     summaryBody.destroy();
     unsubscribe();
+    offExercises();
     banner.destroy();
   };
 }

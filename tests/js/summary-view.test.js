@@ -1,11 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  countUpValue,
-  isSummaryView,
-  summaryViewModel,
-  UNKNOWN_EXERCISE,
-} from "../../web/js/core/summary-view.js";
+import { countUpValue, isSummaryView, summaryViewModel } from "../../web/js/core/summary-view.js";
 
 const catalog = new Map([
   ["0007", { name: "Cable Row" }],
@@ -153,7 +148,6 @@ test("an exercise missing from the catalog is called Unknown exercise", () => {
     }),
     catalog,
   );
-  assert.equal(UNKNOWN_EXERCISE, "Unknown exercise");
   assert.deepEqual(view.firsts, ["Unknown exercise"]);
   assert.equal(view.records[0]?.label, "Unknown exercise");
   assert.equal(view.perExercise[0]?.name, "Unknown exercise");
@@ -223,4 +217,26 @@ test("the count-up starts at 0, eases, and lands exactly on the volume", () => {
   assert.equal(countUpValue(12340, 900, 900), 12340);
   assert.equal(countUpValue(12340, 5000, 900), 12340);
   assert.equal(countUpValue(12340, 100, 0), 12340, "no duration means no animation");
+});
+
+test("an exercise its owner deleted is called Deleted exercise, everywhere on the summary", () => {
+  const id = "c_0193d2c4-7a10-7000-8000-000000000001";
+  const view = summaryViewModel(
+    {
+      workout_id: "w",
+      duration_s: 60,
+      set_count: 1,
+      rep_count: 10,
+      volume_lb: 100,
+      previous_best_volume_lb: null,
+      is_volume_record: false,
+      records: [{ exercise_id: id, kind: "heaviest", value: 10, previous: 5 }],
+      firsts: [id],
+      per_exercise: [{ exercise_id: id, volume_lb: 100, top_set: { weight_lb: 10, reps: 10 } }],
+    },
+    new Map(),
+  );
+  assert.deepEqual(view.firsts, ["Deleted exercise"]);
+  assert.equal(view.records[0]?.label, "Deleted exercise");
+  assert.equal(view.perExercise[0]?.name, "Deleted exercise");
 });

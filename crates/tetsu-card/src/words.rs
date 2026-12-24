@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use tetsu_core::{ExerciseId, Summary};
+use tetsu_core::{CustomExercise, ExerciseId, Region, Summary};
 
 use crate::CardError;
 use crate::data::{catalog, theme};
@@ -23,7 +23,7 @@ const MAX_NAMED: usize = 3;
 pub struct Card {
     /// Something worth celebrating, or `None` on an ordinary day.
     pub headline: Option<String>,
-    /// Labels of the main muscles worked. Empty if no exercise is in the catalog.
+    /// Labels of the main muscles worked. Empty if no exercise is known.
     pub muscles: Vec<String>,
     /// "11,015 lb", or "148 reps" when nothing was weighted.
     pub amount: String,
@@ -34,22 +34,30 @@ pub struct Card {
 }
 
 impl Card {
+    /// `custom` is the exercises the owner made that this workout uses. An exercise in neither
+    /// that nor the catalog was deleted, and is left out.
+    ///
     /// # Errors
     /// Only if a file built into this crate can't be read.
-    pub fn describe(summary: &Summary) -> Result<Self, CardError> {
+    pub fn describe(summary: &Summary, custom: &[CustomExercise]) -> Result<Self, CardError> {
         let catalog = catalog()?;
         let mut load = HashMap::new();
         let mut exercises = Vec::new();
         for entry in &summary.per_exercise {
-            let Some(exercise) = catalog.get(entry.exercise_id.as_str()) else {
+            let id = &entry.exercise_id;
+            let (name, primary, secondary) = if let Some(e) = catalog.get(id.as_str()) {
+                (&e.name, e.primary.clone(), e.secondary.clone())
+            } else if let Some(e) = custom.iter().find(|e| e.id == *id) {
+                (&e.name, region_ids(&e.primary), region_ids(&e.secondary))
+            } else {
                 continue;
             };
-            exercises.push(exercise.name.clone());
-            for region in &exercise.secondary {
-                load.entry(region.clone()).or_insert(Level::Secondary);
+            exercises.push(name.clone());
+            for region in secondary {
+                load.entry(region).or_insert(Level::Secondary);
             }
-            for region in &exercise.primary {
-                load.insert(region.clone(), Level::Primary);
+            for region in primary {
+                load.insert(region, Level::Primary);
             }
         }
         let muscles = theme()?
@@ -101,6 +109,10 @@ impl Card {
         }
         format!("Muscles worked: {}.", self.muscles.join(", "))
     }
+}
+
+fn region_ids(regions: &[Region]) -> Vec<String> {
+    regions.iter().map(|r| r.as_str().to_owned()).collect()
 }
 
 /// The best thing to say about this workout, if there is one. "Workout complete" isn't on the
