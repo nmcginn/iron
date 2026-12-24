@@ -151,6 +151,8 @@ Tick each one on the real site:
   unlock it. On Android, keep the workout open until zero: the phone buzzes once.
 - [ ] On your phone, choose **Kilograms** in Settings and type 102.5 into a set: the whole number is
   readable in its box, in that phone's own font.
+- [ ] Open **Progress** from Home: this week's volume is the sum of this week's workouts in History. It is
+  the first use of a key range on the real table.
 
 If the last two assumptions turn out to be wrong, note it in a PR comment; the next night's session
 will fix the app.

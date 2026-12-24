@@ -9,6 +9,7 @@ import { api } from "./io/api.js";
 import { auth } from "./io/auth.js";
 import { loadCatalog } from "./io/catalog.js";
 import { createCustomExercises } from "./io/custom-exercises.js";
+import { createProgress } from "./io/progress.js";
 import { createStore, store } from "./io/store.js";
 import { createSync } from "./io/sync.js";
 import { createUpdates } from "./io/updates.js";
@@ -19,6 +20,7 @@ import { mountHistoryDetail } from "./ui/history-detail.js";
 import { mountHome } from "./ui/home.js";
 import { mountLogin } from "./ui/login.js";
 import { mountPicker } from "./ui/picker.js";
+import { mountProgress } from "./ui/progress.js";
 import { mountSettings } from "./ui/settings.js";
 import { mountShare } from "./ui/share.js";
 import { activeSlot, editingSlot } from "./ui/slot.js";
@@ -34,6 +36,7 @@ import { mountWorkout } from "./ui/workout.js";
  *   auth: typeof auth,
  *   authMessage: string | null,
  *   customExercises: ReturnType<typeof createCustomExercises>,
+ *   progress: ReturnType<typeof createProgress>,
  *   catalog: import("./io/catalog.js").Exercise[],
  *   byId: Map<string, import("./io/catalog.js").Exercise>,
  *   now: () => number,
@@ -79,6 +82,7 @@ async function boot() {
 
   const sync = createSync({ store, api });
   const customExercises = createCustomExercises({ store, api });
+  const progress = createProgress({ api, auth });
   /** @type {Ctx} */
   const ctx = {
     store,
@@ -87,6 +91,7 @@ async function boot() {
     auth,
     authMessage: signedIn && !signedIn.ok ? signedIn.message : null,
     customExercises,
+    progress,
     ...mergeCatalog(loaded.catalog, customExercises.all()),
     now: () => Date.now(),
     randomBytes16: () => crypto.getRandomValues(new Uint8Array(16)),
@@ -98,6 +103,7 @@ async function boot() {
     historyPlace: null,
   };
   // First to subscribe, so by the time a screen hears of a change, `ctx` has it.
+  sync.onSaved(progress.drop);
   customExercises.subscribe(() => {
     Object.assign(ctx, mergeCatalog(loaded.catalog, customExercises.all()));
   });
@@ -140,6 +146,8 @@ async function boot() {
         return mountExerciseForm(root, ctx, editingSlot(ctx, id), exerciseId);
       case "settings":
         return mountSettings(root, ctx);
+      case "progress":
+        return mountProgress(root, ctx);
       case "share":
         return mountShare(root, ctx, id);
       default:

@@ -10,11 +10,13 @@
 //! 3. [`summarize`] compares the workout with that history.
 //! 4. [`Stats::apply`] / [`Stats::rebuild`] fold the workout into the running stats.
 //!
+//! [`ProgressPoint::of`] boils a workout down to what the Progress charts need.
 //! [`validate_custom_exercise`] does step 1 for an exercise someone made themselves.
 
 mod custom;
 mod metrics;
 mod model;
+mod progress;
 mod stats;
 mod summary;
 mod validate;
@@ -26,6 +28,7 @@ pub use metrics::{epley, exercise_volume, volume};
 pub use model::{
     ExerciseEntry, ExerciseId, ExerciseIdError, RecordKind, RecordValue, SetEntry, Workout,
 };
+pub use progress::{ExercisePoint, ProgressPoint};
 pub use stats::{ExerciseStats, Stats};
 pub use summary::{PerExercise, RecordHit, Summary, summarize};
 pub use validate::{ValidationError, validate};

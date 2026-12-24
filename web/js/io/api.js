@@ -120,6 +120,8 @@ export function createApi({
   return {
     apiFetch,
     getStats: () => apiFetch("/stats"),
+    /** @param {string} since RFC 3339 */
+    getProgress: (since) => apiFetch(`/progress?since=${encodeURIComponent(since)}`),
     /** @param {{id: string}} workout */
     putWorkout: (workout) =>
       apiFetch(`/workouts/${encodeURIComponent(workout.id)}`, { method: "PUT", body: workout }),

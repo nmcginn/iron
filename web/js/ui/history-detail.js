@@ -120,6 +120,7 @@ export function mountHistoryDetail(root, ctx, id) {
     error.hidden = true;
     render();
     const res = await ctx.api.deleteWorkout(id);
+    ctx.progress.drop(); // even on failure: the answer may be what got lost, not the request
     deleting = false;
     if (!res.ok) {
       if (unmounted) return;
