@@ -114,6 +114,29 @@ test("a value typed and then reloaded straight away is already saved", async ({ 
   await expect(weightInput(page, 1)).toHaveValue("45");
 });
 
+test("typing a weight leaves a later set alone when it only matches part of the number", async ({
+  page,
+}) => {
+  await startWithExercise(page, "lateral raise", NAME);
+  await page.getByRole("button", { name: "Add set" }).click();
+  await page.getByRole("button", { name: "Add set" }).click();
+  await weightInput(page, 3).fill("10"); // a lighter last set
+  await weightInput(page, 1).click();
+  await page.keyboard.type("102.5"); // is 10 for a moment on the way
+  await expect(weightInput(page, 2)).toHaveValue("102.5"); // had row 1's old weight (D12)
+  await expect(weightInput(page, 3)).toHaveValue("10");
+
+  // Coming back to the field starts again from the weights as they are now.
+  await weightInput(page, 3).click();
+  await page.keyboard.type("102.5");
+  await weightInput(page, 1).click();
+  await page.keyboard.type("95");
+  await expect(weightInput(page, 2)).toHaveValue("95");
+  await expect(weightInput(page, 3)).toHaveValue("95");
+  await page.reload();
+  await expect(weightInput(page, 3)).toHaveValue("95");
+});
+
 test("corrupt saved workout JSON doesn't break the app, and is kept aside", async ({ page }) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem("tetsu.active.v1"))

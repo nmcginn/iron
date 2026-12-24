@@ -8,6 +8,7 @@ import { exerciseName } from "../core/custom-exercises.js";
 import { formatClock, formatDay, lbToUnit, unitToLb } from "../core/format.js";
 import {
   addSet,
+  followersOf,
   moveExercise,
   nudgeWeight,
   removeExercise,
@@ -143,6 +144,8 @@ export function mountWorkout(root, ctx, slot) {
    */
   function field(ei, si, field) {
     const isWeight = field === "weight";
+    /** @type {number[] | undefined} who follows this weight, settled before the first digit */
+    let followers;
     const name = isWeight ? `Weight in ${unit === "kg" ? "kilograms" : "pounds"}` : "Reps";
     const input = h("input", {
       class: "num",
@@ -154,12 +157,14 @@ export function mountWorkout(root, ctx, slot) {
         const n = Number(input.value.replace(",", "."));
         if (!w || input.value.trim() === "") return;
         commit(
-          isWeight ? setWeight(w, ei, si, unitToLb(n, unit)) : setReps(w, ei, si, n),
+          isWeight ? setWeight(w, ei, si, unitToLb(n, unit), followers) : setReps(w, ei, si, n),
           "values",
         );
       },
-      // Typing replaces the old number instead of appending to "0".
-      onfocus: () => input.select(),
+      onfocus: () => {
+        if (w && isWeight) followers = followersOf(w, ei, si);
+        input.select(); // typing replaces the old number instead of appending to "0"
+      },
       // Else the mouse-up ending the tap moves the caret and drops the selection.
       onmouseup: (/** @type {Event} */ e) => e.preventDefault(),
       // Leaving the field shows the cleaned value (clamped, rounded) instead of what was typed.
