@@ -2,6 +2,7 @@
 // may have never heard of Tetsu, so this screen only reads: it sends no token, stores nothing, and
 // leaves whatever is on their phone alone (PLAN § Sharing).
 
+import { customExercisesFrom, mergeCatalog } from "../core/custom-exercises.js";
 import { formatDay } from "../core/format.js";
 import { DEAD_LINK, isWorkoutId, sharedErrorView } from "../core/share.js";
 import { summaryViewModel } from "../core/summary-view.js";
@@ -17,7 +18,7 @@ import { createSummaryBody } from "./summary-body.js";
 export function mountShare(root, ctx, id) {
   const title = h("h1", null, "Shared workout");
   const body = h("div", { class: "summary" });
-  const summaryBody = createSummaryBody(ctx);
+  let summaryBody = /** @type {ReturnType<typeof createSummaryBody> | null} */ (null);
   let unmounted = false;
 
   /** @param {string} message @param {boolean} canRetry */
@@ -38,7 +39,10 @@ export function mountShare(root, ctx, id) {
       return showProblem(message, canRetry);
     }
     title.textContent = formatDay(res.value.started_at);
-    summaryBody.update(summaryViewModel(res.value.summary, ctx.byId, { voice: "visitor" }));
+    // The owner's own exercises come with the workout, and are known on this screen only.
+    const exercises = mergeCatalog(ctx.catalog, customExercisesFrom(res.value.custom_exercises));
+    summaryBody = createSummaryBody(exercises);
+    summaryBody.update(summaryViewModel(res.value.summary, exercises.byId, { voice: "visitor" }));
     body.replaceChildren(summaryBody.el);
   }
 
@@ -53,6 +57,6 @@ export function mountShare(root, ctx, id) {
   void load();
   return () => {
     unmounted = true;
-    summaryBody.destroy();
+    summaryBody?.destroy();
   };
 }

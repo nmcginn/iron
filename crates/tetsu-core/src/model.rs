@@ -69,6 +69,12 @@ impl ExerciseId {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// Did someone make this exercise themselves, rather than pick it from the catalog?
+    #[must_use]
+    pub fn is_custom(&self) -> bool {
+        self.0.starts_with("c_")
+    }
 }
 
 fn is_valid_exercise_id(s: &str) -> bool {

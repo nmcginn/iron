@@ -1,8 +1,8 @@
 //! The card a chat app shows for a shared link (PLAN § Link previews): what it says
 //! ([`Card::describe`]) and its picture ([`Card::draw`]).
 //!
-//! Pure, like `tetsu-core`: no async, no AWS, no HTTP and no clock. It takes only a [`Summary`],
-//! so a workout's notes and owner can't end up on a card.
+//! Pure, like `tetsu-core`: no async, no AWS, no HTTP and no clock. It takes only a [`Summary`]
+//! and the owner's own exercises in it, so a workout's notes and owner can't end up on a card.
 //!
 //! [`Summary`]: tetsu_core::Summary
 

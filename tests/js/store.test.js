@@ -356,3 +356,28 @@ test("saving an edit queues it before the draft goes, and a full storage keeps t
   assert.equal(store.loadEditing(), null);
   assert.equal(store.loadPending()[0]?.id, "old");
 });
+
+test("custom exercises survive a reload, and corrupt settings read as none without a crash", () => {
+  const storage = fakeStorage();
+  const store = createStore(storage, quietLog());
+  assert.equal(store.loadSettings(), null);
+  const settings = {
+    custom_exercises: [
+      {
+        id: "c_1",
+        name: "Belt Squat",
+        equipment: "cable",
+        primary: [/** @type {const} */ ("quads")],
+        secondary: [],
+      },
+    ],
+    unsaved_exercise_ids: ["c_1"],
+  };
+  assert.deepEqual(store.saveSettings(settings), { ok: true });
+  assert.deepEqual(createStore(storage, quietLog()).loadSettings(), settings);
+  assert.equal(KEYS.settings, "tetsu.settings.v1");
+  for (const bad of ["{not json", "[]", "null", '{"custom_exercises":[{"id":"c_1"}]}']) {
+    storage.data.set(KEYS.settings, bad);
+    assert.equal(store.loadSettings(), null, bad);
+  }
+});

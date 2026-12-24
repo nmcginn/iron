@@ -262,7 +262,7 @@ test.describe("the muscle map on the summary", () => {
     });
     await page.evaluate(() => sessionStorage.clear());
     await page.reload();
-    await expect(page.locator(".stat-row", { hasText: "Unknown exercise" }).first()).toBeVisible();
+    await expect(page.locator(".stat-row", { hasText: "Deleted exercise" }).first()).toBeVisible();
     await expect(page.locator(".volume")).toHaveText("400 lb");
     await expect(page.locator(".map-panel")).toHaveCount(0);
   });

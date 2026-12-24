@@ -20,7 +20,7 @@ test("an update is never offered while a workout is in progress, on any screen",
 });
 
 test("an update is never offered while a past workout is being edited", () => {
-  for (const path of ["/history/abc/edit", "/history/abc/edit/add"]) {
+  for (const path of ["/history/abc/edit", "/history/abc/edit/add", "/history/abc/edit/add/new"]) {
     assert.equal(mayOfferUpdate({ updateReady: true, hasActiveWorkout: false, path }), false, path);
   }
 });

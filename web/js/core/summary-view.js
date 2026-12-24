@@ -1,6 +1,7 @@
 // Turns the server's Summary (PLAN § API) into the words and numbers the summary screen
 // shows. The server decides what is a record; this file only decides how to say it.
 
+import { exerciseName } from "./custom-exercises.js";
 import { funEquivalent } from "./fun.js";
 import { formatDuration, formatVolume, formatWeight } from "./format.js";
 
@@ -27,8 +28,6 @@ import { formatDuration, formatVolume, formatWeight } from "./format.js";
  * @typedef {"owner" | "visitor"} Voice who is reading: the person who did the workout, or
  *   someone they shared it with
  */
-
-export const UNKNOWN_EXERCISE = "Unknown exercise";
 
 /** @param {number} n @param {string} one @param {string} many @returns {string} "1 set", "14 sets" */
 export function count(n, one, many) {
@@ -89,7 +88,7 @@ function comparisonText(summary, previousBest, voice) {
  */
 export function summaryViewModel(summary, catalogById, { voice = "owner" } = {}) {
   /** @param {string} id */
-  const nameOf = (id) => catalogById.get(id)?.name ?? UNKNOWN_EXERCISE;
+  const nameOf = (id) => exerciseName(id, catalogById);
   const previousBest = summary.previous_best_volume_lb;
   // A visitor didn't save anything.
   const done = voice === "visitor" ? "Workout complete" : "Workout saved";

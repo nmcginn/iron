@@ -410,6 +410,52 @@ textarea,
   font-size: 0.8rem;
 }
 
+/* One of their own exercises: the result, and Edit beside it. */
+.result-row {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+}
+
+.result-row .result {
+  flex: 1;
+  min-width: 0;
+  border-bottom: 0;
+  overflow-wrap: anywhere;
+}
+
+.result-edit {
+  flex: none;
+  padding: 0 var(--space-3);
+}
+
+/* ---- Exercise form ---- */
+/* The same colours as the map: main, then also worked. */
+.chip[aria-pressed="mixed"] {
+  border-color: var(--muscle-secondary);
+  background: var(--muscle-secondary);
+}
+
+.bodymap.bodymap-pick {
+  max-width: 360px;
+  margin: 0 auto;
+}
+
+.bodymap-pick .bodymap-view {
+  flex: 1;
+  width: 0;
+  height: auto;
+}
+
+.bodymap-pick .bodymap-muscle {
+  cursor: pointer;
+}
+
+/* Tapping a muscle twice must not zoom the page. */
+.bodymap-pick,
+.chip {
+  touch-action: manipulation;
+}
+
 /* ---- Summary ---- */
 .saved {
   margin: 0;

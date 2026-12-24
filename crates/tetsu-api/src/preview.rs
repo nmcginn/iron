@@ -27,7 +27,7 @@ type RawId = Result<Path<String>, PathRejection>;
 
 async fn describe(state: &AppState, raw_id: RawId) -> Result<(Uuid, Card), ApiError> {
     let shared = find_shared(state, raw_id).await?;
-    let card = Card::describe(&shared.summary).map_err(unavailable)?;
+    let card = Card::describe(&shared.summary, &shared.custom_exercises).map_err(unavailable)?;
     Ok((shared.summary.workout_id, card))
 }
 

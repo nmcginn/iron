@@ -132,6 +132,16 @@ export function createApi({
     /** @param {string} id */
     unshareWorkout: (id) =>
       apiFetch(`/workouts/${encodeURIComponent(id)}/share`, { method: "DELETE" }),
+    listCustomExercises: () => apiFetch("/exercises/custom"),
+    /** @param {{id: string}} exercise */
+    putCustomExercise: (exercise) =>
+      apiFetch(`/exercises/custom/${encodeURIComponent(exercise.id)}`, {
+        method: "PUT",
+        body: exercise,
+      }),
+    /** @param {string} id */
+    deleteCustomExercise: (id) =>
+      apiFetch(`/exercises/custom/${encodeURIComponent(id)}`, { method: "DELETE" }),
     /**
      * A workout someone shared. It never touches the sign-in, not even to refresh or drop it: the
      * page is public, so an expired session must not be able to break it.

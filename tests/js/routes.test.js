@@ -3,6 +3,8 @@ import { test } from "node:test";
 import {
   editPath,
   historyPath,
+  isEditScreen,
+  NEW_EXERCISE,
   parseRoute,
   sharePath,
   shareUrl,
@@ -25,6 +27,35 @@ test("the paths we build are the ones we parse, whatever is in the id", () => {
     assert.deepEqual(parseRoute(editPath(id)), { screen: "edit", id });
     assert.deepEqual(parseRoute(`${editPath(id)}/add`), { screen: "edit-picker", id });
     assert.deepEqual(parseRoute(sharePath(id)), { screen: "share", id });
+  }
+});
+
+test("the exercise form knows which exercise, and which past workout it was opened from", () => {
+  const exerciseId = "c_0193d2c4-7a10-7000-8000-000000000001";
+  assert.deepEqual(parseRoute(`/workout/add/${NEW_EXERCISE}`), {
+    screen: "exercise",
+    id: "",
+    exerciseId: NEW_EXERCISE,
+  });
+  assert.deepEqual(parseRoute(`/workout/add/${exerciseId}`), {
+    screen: "exercise",
+    id: "",
+    exerciseId,
+  });
+  assert.deepEqual(parseRoute(`${editPath("a/b")}/add/${exerciseId}`), {
+    screen: "edit-exercise",
+    id: "a/b",
+    exerciseId,
+  });
+  assert.equal(parseRoute("/workout/add/%E0%A4%A").screen, "home");
+});
+
+test("every screen under a past workout's edit counts as editing, and no other does", () => {
+  for (const path of ["", "/add", "/add/new"]) {
+    assert.equal(isEditScreen(parseRoute(editPath("abc") + path)), true, path);
+  }
+  for (const path of ["/", "/workout", "/workout/add", "/workout/add/new", "/history/abc"]) {
+    assert.equal(isEditScreen(parseRoute(path)), false, path);
   }
 });
 

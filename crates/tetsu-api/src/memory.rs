@@ -4,11 +4,11 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
-use tetsu_core::{Stats, Workout};
+use tetsu_core::{CustomExercise, ExerciseId, Stats, Workout};
 use tokio::sync::RwLock;
 use uuid::Uuid;
 
-use crate::store::{Change, Loaded, Store, StoreError, StoredWorkout};
+use crate::store::{Change, Loaded, Shared, Store, StoreError, StoredWorkout};
 
 #[derive(Default)]
 struct UserData {
@@ -16,6 +16,7 @@ struct UserData {
     version: u64,
     /// Keyed by id: `Uuid` orders bytewise, which is the creation order of UUIDv7.
     workouts: BTreeMap<Uuid, StoredWorkout>,
+    custom_exercises: BTreeMap<ExerciseId, CustomExercise>,
 }
 
 #[derive(Default)]
@@ -107,11 +108,47 @@ impl Store for MemoryStore {
         Ok(())
     }
 
-    async fn get_shared(&self, id: Uuid) -> Result<Option<StoredWorkout>, StoreError> {
+    async fn get_shared(&self, id: Uuid) -> Result<Option<Shared>, StoreError> {
         let Some(owner) = self.shares.read().await.get(&id).cloned() else {
             return Ok(None);
         };
-        self.get_workout(&owner, id).await
+        let users = self.users.read().await;
+        let Some(u) = users.get(&owner) else {
+            return Ok(None);
+        };
+        Ok(u.workouts.get(&id).map(|stored| Shared {
+            custom_exercises: stored
+                .custom_exercise_ids()
+                .filter_map(|id| u.custom_exercises.get(id).cloned())
+                .collect(),
+            stored: stored.clone(),
+        }))
+    }
+
+    async fn list_custom_exercises(&self, user: &str) -> Result<Vec<CustomExercise>, StoreError> {
+        let users = self.users.read().await;
+        Ok(users
+            .get(user)
+            .map_or_else(Vec::new, |u| u.custom_exercises.values().cloned().collect()))
+    }
+
+    async fn put_custom_exercise(
+        &self,
+        user: &str,
+        exercise: &CustomExercise,
+    ) -> Result<(), StoreError> {
+        let mut users = self.users.write().await;
+        let u = users.entry(user.to_owned()).or_default();
+        u.custom_exercises
+            .insert(exercise.id.clone(), exercise.clone());
+        Ok(())
+    }
+
+    async fn delete_custom_exercise(&self, user: &str, id: &ExerciseId) -> Result<(), StoreError> {
+        if let Some(u) = self.users.write().await.get_mut(user) {
+            u.custom_exercises.remove(id);
+        }
+        Ok(())
     }
 
     async fn list_workouts(

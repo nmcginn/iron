@@ -1,8 +1,9 @@
 // The words on the history screens. Volumes and records come from the server's stored numbers
 // (PLAN § Records); this file only decides how to say them.
 
+import { exerciseName } from "./custom-exercises.js";
 import { formatDay, formatDuration, formatTime, formatVolume } from "./format.js";
-import { UNKNOWN_EXERCISE, count, recordDetail, setText } from "./summary-view.js";
+import { count, recordDetail, setText } from "./summary-view.js";
 
 /**
  * @typedef {import("./format.js").DateOptions} DateOptions
@@ -66,7 +67,7 @@ export function workoutDetailView(workout, summary, catalogById, when) {
     isRecord: summary?.is_volume_record ?? false,
     notes: workout.notes,
     exercises: workout.exercises.map((e) => ({
-      name: catalogById.get(e.exercise_id)?.name ?? UNKNOWN_EXERCISE,
+      name: exerciseName(e.exercise_id, catalogById),
       sets: e.sets.map(setText),
       badges: [
         ...(summary?.firsts.includes(e.exercise_id) ? ["First time"] : []),

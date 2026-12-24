@@ -1,16 +1,19 @@
 // Boot and the hash router (PLAN § Screens). What the screens share lives in `ctx`.
 
-import { parseRoute } from "./core/routes.js";
+import { mergeCatalog } from "./core/custom-exercises.js";
+import { isEditScreen, NEW_EXERCISE, parseRoute } from "./core/routes.js";
 import { SHARED_UNAVAILABLE } from "./core/share.js";
 import { mustSignIn } from "./core/tokens.js";
 import { maySaveOffline } from "./core/updates.js";
 import { api } from "./io/api.js";
 import { auth } from "./io/auth.js";
 import { loadCatalog } from "./io/catalog.js";
+import { createCustomExercises } from "./io/custom-exercises.js";
 import { createStore, store } from "./io/store.js";
 import { createSync } from "./io/sync.js";
 import { createUpdates } from "./io/updates.js";
 import { btn, h } from "./ui/dom.js";
+import { mountExerciseForm } from "./ui/exercise-form.js";
 import { mountHistory } from "./ui/history.js";
 import { mountHistoryDetail } from "./ui/history-detail.js";
 import { mountHome } from "./ui/home.js";
@@ -29,14 +32,19 @@ import { mountWorkout } from "./ui/workout.js";
  *   sync: ReturnType<typeof createSync>,
  *   auth: typeof auth,
  *   authMessage: string | null,
+ *   customExercises: ReturnType<typeof createCustomExercises>,
  *   catalog: import("./io/catalog.js").Exercise[],
  *   byId: Map<string, import("./io/catalog.js").Exercise>,
  *   now: () => number,
  *   randomBytes16: () => Uint8Array,
  *   navigate: (path: string) => void,
  *   scrollTo: string | null,
+ *   search: {query: string, equipment: string} | null,
  *   historyPlace: {count: number, scrollY: number} | null,
  * }} Ctx
+ *   `catalog` and `byId` hold the built-in exercises and this person's own. They are replaced when
+ *   those change, so read them from `ctx` each time. `search` is what the picker was looking for,
+ *   for the exercise form to start from and to come back to.
  */
 
 const root = /** @type {HTMLElement} */ (document.getElementById("app"));
@@ -69,6 +77,7 @@ async function boot() {
   }
 
   const sync = createSync({ store, api });
+  const customExercises = createCustomExercises({ store, api });
   /** @type {Ctx} */
   const ctx = {
     store,
@@ -76,23 +85,27 @@ async function boot() {
     sync,
     auth,
     authMessage: signedIn && !signedIn.ok ? signedIn.message : null,
-    catalog: loaded.catalog,
-    byId: loaded.byId,
+    customExercises,
+    ...mergeCatalog(loaded.catalog, customExercises.all()),
     now: () => Date.now(),
     randomBytes16: () => crypto.getRandomValues(new Uint8Array(16)),
     navigate: (path) => {
       location.hash = `#${path}`;
     },
     scrollTo: null,
+    search: null,
     historyPlace: null,
   };
+  // First to subscribe, so by the time a screen hears of a change, `ctx` has it.
+  customExercises.subscribe(() => {
+    Object.assign(ctx, mergeCatalog(loaded.catalog, customExercises.all()));
+  });
 
   /** @param {string} path */
   const needsLogin = (path) => {
-    const { screen, id } = parseRoute(path);
+    const to = parseRoute(path);
     // Someone part-way through an edit is no more to be bounced than someone mid-workout.
-    const editing =
-      (screen === "edit" || screen === "edit-picker") && ctx.store.loadEditing()?.id === id;
+    const editing = isEditScreen(to) && ctx.store.loadEditing()?.id === to.id;
     return mustSignIn({
       mode: auth.mode,
       signedIn: auth.isSignedIn(),
@@ -102,7 +115,7 @@ async function boot() {
   };
 
   /** @param {import("./core/routes.js").Route} route @returns {() => void} unmount */
-  function mount({ screen, id }) {
+  function mount({ screen, id, exerciseId = NEW_EXERCISE }) {
     switch (screen) {
       case "login":
         return mountLogin(root, ctx);
@@ -110,6 +123,8 @@ async function boot() {
         return mountWorkout(root, ctx, activeSlot(ctx));
       case "picker":
         return mountPicker(root, ctx, activeSlot(ctx));
+      case "exercise":
+        return mountExerciseForm(root, ctx, activeSlot(ctx), exerciseId);
       case "summary":
         return mountSummary(root, ctx, id);
       case "history":
@@ -120,6 +135,8 @@ async function boot() {
         return mountWorkout(root, ctx, editingSlot(ctx, id));
       case "edit-picker":
         return mountPicker(root, ctx, editingSlot(ctx, id));
+      case "edit-exercise":
+        return mountExerciseForm(root, ctx, editingSlot(ctx, id), exerciseId);
       case "share":
         return mountShare(root, ctx, id);
       default:
@@ -134,8 +151,12 @@ async function boot() {
   function startSync() {
     if (syncing) return;
     syncing = true;
-    window.addEventListener("online", () => void sync.drain());
+    window.addEventListener("online", () => {
+      void sync.drain();
+      void customExercises.sync();
+    });
     void sync.drain();
+    void customExercises.sync();
     void sync.refreshStats();
   }
 

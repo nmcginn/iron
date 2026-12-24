@@ -4,7 +4,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use tetsu_card::{Card, HEIGHT, WIDTH};
-use tetsu_core::{ExerciseId, PerExercise, RecordHit, RecordKind, SetEntry, Summary};
+use tetsu_core::{
+    CustomExercise, Equipment, ExerciseId, PerExercise, RecordHit, RecordKind, Region, SetEntry,
+    Summary,
+};
 use tiny_skia::Pixmap;
 use uuid::Uuid;
 
@@ -50,7 +53,7 @@ fn record(exercise: &str, kind: RecordKind) -> RecordHit {
 }
 
 fn card(s: &Summary) -> Card {
-    Card::describe(s).unwrap()
+    Card::describe(s, &[]).unwrap()
 }
 
 fn draw(name: &str, s: &Summary) -> Pixmap {
@@ -74,6 +77,62 @@ const BACKGROUND: [u8; 3] = [0x14, 0x17, 0x1a];
 const ACCENT: [u8; 3] = [0xff, 0x6a, 0x1a];
 /// The words stay left of this, and the map right of it.
 const MAP_LEFT: u32 = 600;
+
+// ---------- exercises the owner made ----------
+
+const BELT_SQUAT: &str = "c_0193d2c4-7a10-7000-8000-000000000001";
+
+fn belt_squat(name: &str) -> CustomExercise {
+    CustomExercise {
+        id: ExerciseId::new(BELT_SQUAT).unwrap(),
+        name: name.to_owned(),
+        equipment: Equipment::Cable,
+        primary: vec![Region::Quads],
+        secondary: vec![Region::Glutes, Region::UpperBack],
+    }
+}
+
+#[test]
+fn an_exercise_the_owner_made_is_named_and_lights_its_muscles() {
+    let s = summary(&[BENCH, BELT_SQUAT], 9000.0, None);
+    let c = Card::describe(&s, &[belt_squat("Titan Belt Squat")]).unwrap();
+    assert_eq!(c.muscles, ["Chest", "Quads"]);
+    assert_eq!(c.title(), "Chest, Quads: 9,000 lb");
+    assert_eq!(
+        c.description(),
+        "47m, 10 sets. Barbell Bench Press, Titan Belt Squat."
+    );
+
+    // On its own it draws the same picture as a catalog exercise would: quads in full orange.
+    let alone = summary(&[BELT_SQUAT], 9000.0, None);
+    let png = Card::describe(&alone, &[belt_squat("Titan Belt Squat")])
+        .unwrap()
+        .draw()
+        .unwrap();
+    let picture = Pixmap::decode_png(&png).unwrap();
+    assert!(count(&picture, MAP_LEFT, WIDTH, ACCENT) > 500);
+}
+
+#[test]
+fn an_exercise_the_owner_deleted_is_left_out() {
+    let s = summary(&[BENCH, BELT_SQUAT], 9000.0, None);
+    assert_eq!(card(&s).muscles, ["Chest"]);
+    assert_eq!(card(&s).description(), "47m, 10 sets. Barbell Bench Press.");
+    let alone = summary(&[BELT_SQUAT], 9000.0, None);
+    assert_eq!(card(&alone).title(), "Workout: 9,000 lb");
+}
+
+/// The card's font has Latin letters only, so a name must stay in the text, which the chat app
+/// draws with its own fonts.
+#[test]
+fn a_name_in_another_script_reaches_the_text_and_never_the_picture() {
+    let s = summary(&[BELT_SQUAT], 9000.0, None);
+    let latin = Card::describe(&s, &[belt_squat("Pull-Up")]).unwrap();
+    let kanji = Card::describe(&s, &[belt_squat("懸垂 💪")]).unwrap();
+    assert_eq!(kanji.description(), "47m, 10 sets. 懸垂 💪.");
+    assert_eq!(kanji.title(), latin.title());
+    assert_eq!(kanji.draw().unwrap(), latin.draw().unwrap());
+}
 
 // ---------- the headline and what replaces it ----------
 

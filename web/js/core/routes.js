@@ -2,23 +2,29 @@
 
 /**
  * @typedef {"home" | "login" | "workout" | "picker" | "summary" | "history" | "history-detail"
- *   | "edit" | "edit-picker" | "share"} ScreenName
- * @typedef {{screen: ScreenName, id: string}} Route `id` is a workout id, or "" on screens without one
+ *   | "exercise" | "edit" | "edit-picker" | "edit-exercise" | "share"} ScreenName
+ * @typedef {{screen: ScreenName, id: string, exerciseId?: string}} Route `id` is a workout id, or ""
+ *   on screens without one. `exerciseId` is only on the two exercise forms: which custom exercise
+ *   to change, or NEW_EXERCISE
  */
 
-/** @type {[RegExp, ScreenName][]} */
+export const NEW_EXERCISE = "new";
+
+/** The groups are a Route's ids. @type {[RegExp, ScreenName][]} */
 const ROUTES = [
   [/^\/login$/, "login"],
   [/^\/workout$/, "workout"],
   [/^\/workout\/add$/, "picker"],
-  [/^\/summary\/([^/]+)$/, "summary"],
+  [/^\/workout\/add\/(?<exerciseId>[^/]+)$/, "exercise"],
+  [/^\/summary\/(?<id>[^/]+)$/, "summary"],
   [/^\/history$/, "history"],
-  [/^\/history\/([^/]+)$/, "history-detail"],
-  [/^\/history\/([^/]+)\/edit$/, "edit"],
-  [/^\/history\/([^/]+)\/edit\/add$/, "edit-picker"],
+  [/^\/history\/(?<id>[^/]+)$/, "history-detail"],
+  [/^\/history\/(?<id>[^/]+)\/edit$/, "edit"],
+  [/^\/history\/(?<id>[^/]+)\/edit\/add$/, "edit-picker"],
+  [/^\/history\/(?<id>[^/]+)\/edit\/add\/(?<exerciseId>[^/]+)$/, "edit-exercise"],
   // Anything after /share, so a link that got mangled on its way still says it is a dead link
   // rather than landing a stranger on Home and its sign-in.
-  [/^\/share(?:\/(.*))?$/, "share"],
+  [/^\/share(?:\/(?<id>.*))?$/, "share"],
 ];
 
 /**
@@ -29,9 +35,12 @@ export function parseRoute(path) {
   for (const [pattern, screen] of ROUTES) {
     const match = pattern.exec(path);
     if (!match) continue;
-    const raw = match[1] ?? "";
+    const raw = match.groups?.id ?? "";
+    const exerciseId = match.groups?.exerciseId;
     try {
-      return { screen, id: decodeURIComponent(raw) };
+      const id = decodeURIComponent(raw);
+      if (exerciseId === undefined) return { screen, id };
+      return { screen, id, exerciseId: decodeURIComponent(exerciseId) };
     } catch {
       if (screen === "share") return { screen, id: raw };
       break; // malformed %-encoding
@@ -39,6 +48,10 @@ export function parseRoute(path) {
   }
   return { screen: "home", id: "" };
 }
+
+/** @param {Route} route @returns {boolean} is a past workout being edited here? */
+export const isEditScreen = ({ screen }) =>
+  screen === "edit" || screen === "edit-picker" || screen === "edit-exercise";
 
 /** @param {string} id @returns {string} */
 export const historyPath = (id) => `/history/${encodeURIComponent(id)}`;

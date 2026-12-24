@@ -3,7 +3,7 @@
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
-use tetsu_core::{Stats, Summary, Workout};
+use tetsu_core::{CustomExercise, ExerciseId, Stats, Summary, Workout};
 use uuid::Uuid;
 
 #[derive(Debug, thiserror::Error)]
@@ -22,6 +22,26 @@ pub enum StoreError {
 pub struct StoredWorkout {
     pub workout: Workout,
     pub summary: Summary,
+}
+
+/// What a public link leads to.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shared {
+    pub stored: StoredWorkout,
+    /// The owner's own exercises that this workout uses, and no others. One that was deleted
+    /// is missing.
+    pub custom_exercises: Vec<CustomExercise>,
+}
+
+impl StoredWorkout {
+    /// Ids of the exercises in this workout that its owner made themselves.
+    pub fn custom_exercise_ids(&self) -> impl Iterator<Item = &ExerciseId> {
+        self.workout
+            .exercises
+            .iter()
+            .map(|e| &e.exercise_id)
+            .filter(|id| id.is_custom())
+    }
 }
 
 /// What a save or delete needs to read first, in one round trip so the deployed store can
@@ -71,7 +91,20 @@ pub trait Store: Send + Sync {
 
     /// The workout behind a public link. `None` if it was never shared, is no longer shared,
     /// or was deleted; callers can't tell which, and neither may the public.
-    async fn get_shared(&self, id: Uuid) -> Result<Option<StoredWorkout>, StoreError>;
+    async fn get_shared(&self, id: Uuid) -> Result<Option<Shared>, StoreError>;
+
+    /// Every exercise this user made, in no promised order.
+    async fn list_custom_exercises(&self, user: &str) -> Result<Vec<CustomExercise>, StoreError>;
+
+    /// Creates or replaces.
+    async fn put_custom_exercise(
+        &self,
+        user: &str,
+        exercise: &CustomExercise,
+    ) -> Result<(), StoreError>;
+
+    /// Deleting a missing one is `Ok`. Workouts that use it are left alone.
+    async fn delete_custom_exercise(&self, user: &str, id: &ExerciseId) -> Result<(), StoreError>;
 
     /// Up to `limit` workouts, newest id first (UUIDv7 ids sort by creation), starting
     /// strictly after `after` when given.
