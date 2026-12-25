@@ -95,10 +95,13 @@ A **How to** button in the picker and on the workout card opens an exercise's st
   - `tetsu.prefs.v1`: `{"rest_s": 90, "unit": "lb"}` (M19, M21). `rest_s` is 0 when off.
   - `tetsu.rest.v1`: `{"workout_id", "started_at_ms", "rest_s"}`, the rest being counted, or absent (M19).
   - `tetsu.routines.v1`: `{"routines": [Routine], "unsaved_routine_ids": [string]}` (M22).
+  - `tetsu.owner.v1`: whose things these are, as Cognito's `sub`. `tetsu.parked.v1`: the same things of anyone else who has signed in on this phone, by `sub` (D52).
+- **A workout only ever saves to the account it was logged in.** When someone else signs in, everything above except tokens and preferences is set aside, and comes back when its owner signs in again (D52).
+- **Two tabs show the same workout.** A change made in one is picked up by the other before it can write over it (D52).
 - Saving is `PUT /api/workouts/{id}`, which is idempotent: retrying a save never duplicates a workout.
   - Retries use backoff of 2, 4, 8, 16, 32, then 60 s, capped while the page is open. A retry also fires on the `online` event and on app start.
   - A workout leaves `pending` only after a 2xx.
-- **Unrecoverable 4xx responses** (any 4xx except 401, 408 and 429): the item stays in `pending`, marked `failed`. The UI shows the error and a **Copy workout JSON** button. Data is never silently dropped.
+- **Unrecoverable 4xx responses** (any 4xx except 401, 408, 409 and 429): the item stays in `pending`, marked `failed`. The UI shows the error and a **Copy workout JSON** button. Data is never silently dropped.
 - **401**: start sign-in, keep the queue.
 - **Offline**:
   - The app shell, the exercise catalog and the in-progress workout all work offline once the service worker is installed (M14).

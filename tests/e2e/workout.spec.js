@@ -246,3 +246,37 @@ test("the workout view works at 320 px wide", async ({ page }) => {
   await weightInput(page, 1).fill("1000");
   await noHorizontalScroll(page);
 });
+
+test("Start on a Home left open in another tab goes to the workout in progress, not over it", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  const start = page.getByRole("button", { name: "Start workout" });
+  await expect(start).toBeVisible();
+  const other = await context.newPage();
+  await startWithExercise(other, "lateral raise", NAME);
+  await checkButton(other, 1).click();
+
+  await start.click();
+  await expect(page).toHaveURL(/#\/workout$/);
+  await expect(checkButton(page, 1)).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a workout open in two tabs shows what the other tab logged, and doesn't undo it", async ({
+  page,
+  context,
+}) => {
+  await startWithExercise(page, "lateral raise", NAME);
+  const other = await context.newPage();
+  await other.goto("/#/workout");
+  await checkButton(other, 1).click();
+
+  await expect(checkButton(page, 1)).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("textbox", { name: "Notes" }).fill("felt good");
+  await expect(other.getByRole("textbox", { name: "Notes" })).toHaveValue("felt good");
+  await expect(checkButton(other, 1)).toHaveAttribute("aria-pressed", "true");
+
+  await other.getByRole("button", { name: "Finish" }).click();
+  await expect(page.getByRole("button", { name: "Start workout" })).toBeVisible();
+});

@@ -368,3 +368,57 @@ test("corrupt sign-in data in storage means signed out, not a crash", async ({
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
 });
+
+test("someone else signing in on this phone never gets the last person's workouts", async ({
+  page,
+  baseURL,
+  user,
+  request,
+}) => {
+  /** @param {string} name what Cognito's access token looks like, as far as the app reads it */
+  const token = (name) => `h.${Buffer.from(JSON.stringify({ sub: name })).toString("base64url")}.s`;
+  const [alice, bob] = [`${user}-alice`, `${user}-bob`];
+  /** @param {string} name */
+  const workoutsOf = async (name) => {
+    const res = await request.get("/api/stats", { headers: { Authorization: `Bearer ${name}` } });
+    return (await res.json()).workouts;
+  };
+  // The local server knows dev users, not tokens, so translate on the way.
+  await page.route("**/api/**", (route) => {
+    const bearer = route.request().headers().authorization ?? "";
+    const { sub } = JSON.parse(Buffer.from(bearer.split(".")[1] ?? "", "base64url").toString());
+    return route.continue({
+      headers: { ...route.request().headers(), authorization: `Bearer ${sub}` },
+    });
+  });
+  const signIn = page.getByRole("button", { name: "Sign in with Google" });
+  const start = page.getByRole("button", { name: "Start workout" });
+
+  await stubCognito(page, { baseURL: baseURL ?? "", user: token(alice) });
+  await page.goto("/");
+  await signIn.click();
+  await expect(start).toBeVisible();
+  const id = "0193d2c4-7a10-7000-8000-000000000001";
+  // Finished with no signal, and signed out before it could save.
+  await page.evaluate((item) => localStorage.setItem("tetsu.pending.v1", JSON.stringify([item])), {
+    id,
+    workout: workout(id),
+  });
+  await openMenu(page);
+  await page.getByRole("button", { name: "Sign out" }).click();
+
+  await stubCognito(page, { baseURL: baseURL ?? "", user: token(bob) });
+  const synced = page.waitForResponse("**/api/stats");
+  await signIn.click();
+  await expect(start).toBeVisible();
+  await synced;
+  expect(await stored(page, "tetsu.pending.v1")).toBeNull();
+  expect(await workoutsOf(bob)).toBe(0);
+  await openMenu(page);
+  await page.getByRole("button", { name: "Sign out" }).click();
+
+  await stubCognito(page, { baseURL: baseURL ?? "", user: token(alice) });
+  await signIn.click();
+  await expect.poll(() => workoutsOf(alice)).toBe(1);
+  expect(await workoutsOf(bob)).toBe(0);
+});

@@ -20,7 +20,6 @@ on:
         default: false
 
 permissions:
-  id-token: write # the OIDC token that assumes the deploy role; no AWS key is stored in GitHub
   contents: read
 
 # Never cancel a running deploy: a half-applied stack is worse than a queued one.
@@ -28,14 +27,48 @@ concurrency:
   group: deploy
   cancel-in-progress: false
 
+env:
+  # Deploy exactly the commit CI tested, not whatever master has moved to since.
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+# Two jobs, because compiling runs code from every dependency (build scripts, macros) and from
+# cargo-lambda. The first does that with nothing worth stealing in reach. The second holds the
+# secrets and can assume the deploy role, and compiles nothing (docs/DECISIONS.md D53).
 jobs:
-  deploy:
+  build:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push' &&
        vars.AUTO_DEPLOY == 'true')
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+
+      # rust-toolchain.toml is picked up by rustup on the runner.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build the Lambda zips
+        run: |
+          pip install --require-hashes --only-binary :all: -r tools/cargo-lambda-requirements.txt
+          make lambda
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lambda-zips
+          path: target/lambda/*/bootstrap.zip
+          if-no-files-found: error
+          retention-days: 7 # long enough to re-run a failed deploy without building again
+
+  deploy:
+    needs: build # skipped when build is, so its `if` covers both
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # the OIDC token that assumes the deploy role; no AWS key is stored in GitHub
+      contents: read
     # The full apply waits up to 30 minutes for ACM to see the validation record (hosting.tf).
     timeout-minutes: 90
     env:
@@ -44,8 +77,6 @@ jobs:
       # logs are public. The runner masks secrets; it prints variables as they are.
       DEPLOY_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
       STATE_BUCKET: ${{ secrets.STATE_BUCKET }}
-      # Deploy exactly the commit CI tested, not whatever master has moved to since.
-      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
       TF_VAR_domain_name: ${{ vars.DOMAIN_NAME }}
       TF_VAR_google_client_id: ${{ vars.GOOGLE_CLIENT_ID }}
       TF_VAR_google_client_secret: ${{ secrets.GOOGLE_CLIENT_SECRET }}
@@ -54,29 +85,26 @@ jobs:
       TF_VAR_lambda_api_zip: ${{ github.workspace }}/target/lambda/tetsu-lambda/bootstrap.zip
       TF_VAR_lambda_presignup_zip: ${{ github.workspace }}/target/lambda/tetsu-presignup/bootstrap.zip
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.SHA }}
 
-      # rust-toolchain.toml is picked up by rustup on the runner.
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lambda-zips
+          path: target/lambda
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version-file: .nvmrc }
 
       - id: tofu-version
         run: echo "version=$(tr -d '[:space:]' < .opentofu-version)" >> "$GITHUB_OUTPUT"
-      - uses: opentofu/setup-opentofu@v2
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
         with:
           tofu_version: ${{ steps.tofu-version.outputs.version }}
           tofu_wrapper: false # the wrapper adds lines to stdout, which breaks `tofu output -json`
 
-      - name: Build the Lambda zips
-        run: |
-          pip install cargo-lambda
-          make lambda
-
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ env.DEPLOY_ROLE_ARN }}
           aws-region: us-east-1

@@ -22,7 +22,7 @@ card-data: ## Copy the muscle map and colours from web/ into the link-preview ca
 	node tools/export-card-data.mjs
 
 # Deploy only; not part of `check`. Zips land in target/lambda/<bin>/bootstrap.zip.
-lambda: ## Build the arm64 Lambda zips (needs cargo-lambda: pip install cargo-lambda)
+lambda: ## Build the arm64 Lambda zips (needs cargo-lambda: tools/cargo-lambda-requirements.txt)
 	cargo lambda build --release --arm64 --output-format zip --bin tetsu-lambda
 	cargo lambda build --release --arm64 --output-format zip --bin tetsu-presignup
 

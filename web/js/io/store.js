@@ -26,6 +26,8 @@ export const KEYS = {
   prefs: "tetsu.prefs.v1", // what is chosen on the Settings screen
   rest: "tetsu.rest.v1", // the rest being counted between sets
   routines: "tetsu.routines.v1",
+  owner: "tetsu.owner.v1", // whose the things in PERSONAL are
+  parked: "tetsu.parked.v1", // the same things of anyone else who signs in on this phone
   // sessionStorage: the last summary shown, so a reload needs no network. v2 added the exercise
   // ids for the muscle map. A v1 copy has no migration: it is ignored and fetched again.
   summary: "tetsu.summary.v2",
@@ -33,6 +35,17 @@ export const KEYS = {
   editingCorrupt: "tetsu.editing-corrupt.v1",
   pendingCorrupt: "tetsu.pending-corrupt.v1",
 };
+
+/** What belongs to a person and not to the phone, so it must not follow someone else's sign-in. */
+const PERSONAL = [
+  KEYS.active,
+  KEYS.editing,
+  KEYS.pending,
+  KEYS.stats,
+  KEYS.settings,
+  KEYS.rest,
+  KEYS.routines,
+];
 
 /**
  * @typedef {import("../core/workout.js").ActiveWorkout} ActiveWorkout
@@ -169,6 +182,33 @@ export function createStore(storage, log = console, session = null) {
   }
 
   const api = {
+    /**
+     * Call when a person is signed in, before anything is read or sent. If the phone holds someone
+     * else's things, they are set aside for that person's next sign-in, and `person` gets back
+     * whatever was set aside for them.
+     * @param {string} person
+     * @returns {WriteResult} on failure the phone still holds the other person's things, so
+     *   nothing may be sent as `person`
+     */
+    switchTo(person) {
+      const owner = read(KEYS.owner, (v) => typeof v === "string", null);
+      if (owner === person) return { ok: true };
+      if (typeof owner === "string") {
+        const { [person]: theirs = {}, ...parked } = /** @type {Record<string, any>} */ (
+          read(KEYS.parked, (v) => !!v && typeof v === "object", null) ?? {}
+        );
+        const leaving = PERSONAL.map((key) => [key, storage?.getItem(key) ?? null]);
+        parked[owner] = Object.fromEntries(leaving.filter(([, raw]) => raw !== null));
+        // The only step that needs more room, so the only one a full phone can refuse.
+        const saved = write(KEYS.parked, parked);
+        if (!saved.ok) return saved;
+        for (const key of PERSONAL) remove(key);
+        for (const [key, raw] of Object.entries(theirs)) storage?.setItem(key, String(raw));
+      }
+      write(KEYS.owner, person);
+      return { ok: true };
+    },
+
     /** @returns {ActiveWorkout | null} the in-progress workout, or null if there is none */
     loadActive() {
       return (

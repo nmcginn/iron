@@ -1,0 +1,17 @@
+# What builds the Lambda zips, for `pip install --require-hashes -r`. pip refuses any file whose
+# hash isn't here, so a new or replaced release can't reach a deploy until this file changes.
+# The hashes are PyPI's, for macOS, Linux and Windows. To update: change the version, and copy the
+# new hashes from https://pypi.org/project/<name>/#files.
+cargo-lambda==1.9.2 \
+    --hash=sha256:05efdab4db99fd976f5718b67bb4e72089335d1aab209168f2dfe20907b0e341 \
+    --hash=sha256:28e2f698b4e0e367097cd30a8ded8ddc6851dba6f4d53b907b4659a635ae3665 \
+    --hash=sha256:3350315e8b4e88f7134967f51546bf51aa5db37a6d39a17380545362ae27e289 \
+    --hash=sha256:db2c0b1d53d7ed0055198fd045f641addc91b180b20d794fcf78cc9a9efacb38 \
+    --hash=sha256:59df0f604a822755889b6923b1263cf94b07b24c860bf968e84f1d09c646bc76
+# cargo-lambda's linker for arm64
+ziglang==0.17.1 \
+    --hash=sha256:09953b6af7f64168b915180a42774f520f92d86ef6331b28e33915c7e1f0bb23 \
+    --hash=sha256:4e0b4b9c02b8d0d220e9948010f860b62ff11d96abb39762eca5fa2ef3f7bc97 \
+    --hash=sha256:b7c5f02fccd40f89b999ee16a1f5ddced56e6182370f8affe494bcf8a28cf07e \
+    --hash=sha256:ea6cc5d87b033cf0aedfbc8f9549a908cae6c50ac31f1698188fa48a74524b54 \
+    --hash=sha256:69c3dfc3aff6a297ec4017aa904782c0e450eb988982d7f675d83edce27526fb
