@@ -509,3 +509,20 @@ test("the_session_survives_a_token_refresh_and_changes_when_someone_else_signs_i
   assert.notEqual(s.auth.session(), mine);
   assert.ok(s.auth.session());
 });
+
+test("who is signed in comes from the token, and is unknown when it can't be read", () => {
+  const { auth, storage } = setup();
+  const claims = Buffer.from(JSON.stringify({ sub: "alice-sub", n: "??>>" })).toString("base64url");
+  const keep = (/** @type {string} */ access_token) =>
+    storage.setItem(
+      AUTH_KEYS.tokens,
+      JSON.stringify({ access_token, refresh_token: "r", expires_at_ms: 9_000_000 }),
+    );
+  assert.equal(auth.person(), null);
+  keep(`h.${claims}.s`);
+  assert.equal(auth.person(), "alice-sub");
+  for (const bad of ["opaque", "h.%%%.s", `h.${Buffer.from("{}").toString("base64url")}.s`]) {
+    keep(bad);
+    assert.equal(auth.person(), null, bad);
+  }
+});

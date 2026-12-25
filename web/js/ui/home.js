@@ -44,6 +44,8 @@ export function mountHome(root, ctx) {
   }
 
   function start() {
+    // Started in another tab since this screen was drawn.
+    if (ctx.store.loadActive()) return ctx.navigate("/workout");
     const now = ctx.now();
     const w = newWorkout({ id: uuidv7(now, ctx.randomBytes16()), now });
     const saved = ctx.store.saveActive(w);

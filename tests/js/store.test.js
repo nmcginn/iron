@@ -446,3 +446,62 @@ test("routines survive a reload, and corrupt ones never touch the active workout
     assert.equal(store.loadPending()[0]?.id, "p1");
   }
 });
+
+test("someone else signing in starts clean, and each person gets their own things back", () => {
+  const storage = fakeStorage();
+  const store = createStore(storage, quietLog());
+  store.switchTo("alice");
+  store.enqueuePending(finished("p1"));
+  store.saveActive(active);
+  store.saveStats({ exercises: {} });
+  store.saveRoutines({ routines: [], unsaved_routine_ids: [] });
+  store.savePrefs({ rest_s: 60, unit: "kg" });
+
+  assert.deepEqual(store.switchTo("bob"), { ok: true });
+  assert.deepEqual(store.loadPending(), []);
+  assert.equal(store.loadActive(), null);
+  assert.equal(store.loadStats(), null);
+  assert.equal(store.loadRoutines(), null);
+  assert.deepEqual(store.loadPrefs(), { rest_s: 60, unit: "kg" }, "these belong to the phone");
+  store.enqueuePending(finished("p2"));
+
+  store.switchTo("alice");
+  assert.deepEqual(
+    store.loadPending().map((i) => i.id),
+    ["p1"],
+  );
+  assert.deepEqual(store.loadActive(), active);
+  store.switchTo("bob");
+  assert.deepEqual(
+    store.loadPending().map((i) => i.id),
+    ["p2"],
+  );
+});
+
+test("the same person signing in again keeps everything where it is", () => {
+  const store = createStore(fakeStorage(), quietLog());
+  store.switchTo("alice");
+  store.enqueuePending(finished("p1"));
+  store.switchTo("alice");
+  assert.equal(store.loadPending().length, 1);
+});
+
+test("what was on the phone before owners were noted goes to the first person seen", () => {
+  const store = createStore(fakeStorage(), quietLog());
+  store.enqueuePending(finished("p1"));
+  store.switchTo("alice");
+  assert.equal(store.loadPending().length, 1);
+});
+
+test("a phone too full to set someone's things aside leaves them alone and says so", () => {
+  const storage = fakeStorage();
+  const store = createStore(storage, quietLog());
+  store.switchTo("alice");
+  store.enqueuePending(finished("p1"));
+  storage.failWrites = true;
+  assert.equal(store.switchTo("bob").ok, false);
+  assert.equal(store.loadPending().length, 1);
+  storage.failWrites = false;
+  store.switchTo("alice");
+  assert.equal(store.loadPending().length, 1);
+});

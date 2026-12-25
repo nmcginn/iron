@@ -111,7 +111,9 @@ export function createApi({
       }
       return { ok: true, value: body, status: res.status };
     }
-    const kind = outcome === "sign_in" ? "auth" : outcome === "failed" ? "invalid" : "server";
+    // The queues retry a 409, but someone waiting for a delete or a share needs the server's words.
+    const refused = outcome === "failed" || res.status === 409;
+    const kind = outcome === "sign_in" ? "auth" : refused ? "invalid" : "server";
     const detail = typeof body?.error === "string" ? body.error : "";
     const message = kind === "invalid" && detail ? detail : MESSAGES[kind];
     return { ok: false, error: { kind, message, status: res.status } };
