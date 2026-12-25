@@ -129,6 +129,16 @@ test("the job that compiles dependencies has no AWS access and no secrets, and t
   assert.doesNotMatch(deploy, /make |cargo |pip3? |npm |npx |rust-cache/);
 });
 
+test("nothing that can be downloaded from a run was made next to a secret (D53)", () => {
+  // Anyone signed in to GitHub can download a public repository's artifacts.
+  const deploy = workflow.split(/^ {2}deploy:$/m)[1] ?? "";
+  assert.match(deploy, /secrets\./);
+  assert.doesNotMatch(deploy, /upload-artifact|actions\/cache/);
+  const ci = read(".github/workflows/ci.yml");
+  assert.match(ci, /upload-artifact/);
+  assert.doesNotMatch(ci, /secrets\.|id-token/);
+});
+
 test("the public run log never shows the AWS account id", () => {
   assert.match(workflow, /mask-aws-account-id: true/);
   // Both values contain the account id, and the runner echoes `vars` in the clear.

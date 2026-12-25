@@ -419,6 +419,7 @@ The maintainer asked for a deploy that a compromised build tool can't turn into 
 
 - **The deploy is two jobs.** Compiling runs code from dependencies (build scripts and macros) and from cargo-lambda. That job has no secrets and can't ask for the token that assumes the deploy role. The job that can only downloads the zips, and compiles nothing.
 - **Every action is pinned to a commit, and cargo-lambda and zig to hashes.** A tag can be moved to other code, and `pip install cargo-lambda` took whatever was newest that day. Rust crates, npm packages and OpenTofu providers already had checksums in their lockfiles.
+- **No artifact is made where a secret is.** Artifacts of a public repository can be downloaded by anyone signed in to GitHub. The jobs that upload one (CI's screenshots, the Lambda zips) have no secrets, and the job with secrets uploads none. The zips hold only compiled public code: settings reach the Lambdas from `infra/app` when they are deployed.
 - **Dependabot keeps the action pins current, and the version in the comment with them.** `tools/cargo-lambda-requirements.txt` is updated by hand.
 - **Accepted: a bad crate would still end up inside the API,** with the API's own access to the table. Splitting the jobs can't help with that. The lockfile and reading dependency updates are the defence.
 - **Accepted: Rust, Node and OpenTofu are pinned by version, not hash.** They come from their own projects over HTTPS.
