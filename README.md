@@ -27,7 +27,7 @@ Requirements:
 - Rust, pinned in `rust-toolchain.toml`. rustup installs it automatically.
 - Node, pinned in `.nvmrc`. It's used only for dev tooling and tests; nothing from npm ships to the browser.
 - OpenTofu, pinned in `.opentofu-version`.
-- Building Lambda zips (`make lambda`) also needs [cargo-lambda](https://www.cargo-lambda.info/) (`pip install cargo-lambda`).
+- Building Lambda zips (`make lambda`) also needs [cargo-lambda](https://www.cargo-lambda.info/) (`pip install --require-hashes -r tools/cargo-lambda-requirements.txt`).
 
 Deploying to AWS is covered in [`docs/DEPLOY.md`](docs/DEPLOY.md).
 

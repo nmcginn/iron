@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { REQUIRED_OUTPUTS } from "../../tools/write-config-lib.mjs";
 
@@ -103,6 +103,30 @@ test("the workflow keeps the guardrails: role from a secret, no long-lived AWS k
   const uses = workflow.split("\n").filter((line) => line.includes("secrets."));
   assert.ok(uses.length >= 2);
   for (const line of uses) assert.match(line, /^\s+[A-Za-z_]+: \$\{\{ secrets\.[A-Z_]+ \}\}$/);
+});
+
+test("no workflow runs outside code that can change without a commit here (D53)", () => {
+  const all = readdirSync(".github/workflows").map((f) => read(`.github/workflows/${f}`));
+  const lines = all.join("\n").split("\n");
+  const uses = lines.filter((line) => /\buses:/.test(line));
+  assert.ok(uses.length >= 8, "the workflows were not parsed");
+  for (const line of uses) assert.match(line, /uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
+  const installs = lines.filter((line) => /\bpip3? install\b/.test(line));
+  assert.ok(installs.length >= 1);
+  for (const line of installs) assert.match(line, /--require-hashes --only-binary :all: -r /);
+});
+
+test("the job that compiles dependencies has no AWS access and no secrets, and the one that has them compiles nothing (D53)", () => {
+  const [before, build, deploy, ...rest] = workflow.split(/^ {2}(?:build|deploy):$/m);
+  assert.ok(before && build && deploy && rest.length === 0, "expected a build and a deploy job");
+  assert.match(before, /^permissions:\n {2}contents: read\n\n/m); // what a job gets if it asks for nothing
+  for (const part of [before, build]) {
+    assert.doesNotMatch(part, /id-token|secrets\.|aws-actions|permissions:\n {4}/);
+  }
+  assert.match(build, /make lambda/);
+  assert.match(deploy, /needs: build/);
+  assert.match(deploy, /id-token: write/);
+  assert.doesNotMatch(deploy, /make |cargo |pip3? |npm |npx |rust-cache/);
 });
 
 test("the public run log never shows the AWS account id", () => {

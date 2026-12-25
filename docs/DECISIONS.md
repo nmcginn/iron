@@ -412,3 +412,13 @@ An audit found three ways a workout could be lost or land in the wrong place.
 - **A stale tab redraws from storage when another tab changes the workout,** rather than merging the two. One person is logging, so the newest copy is the right one. If the workout was finished in the other tab, this one goes Home.
 - **A 409 is retried by the save queue.** The server means "try again in a moment", and the queue already knows how to wait. Deleting and sharing still show the server's words, because someone is looking at the button.
 - **Not done: anything for a phone that dies or a crash between two writes.** The maintainer's view is that the phone is the bigger loss, and every set is already on disk before the screen changes.
+
+### 53. The build chain
+
+The maintainer asked for a deploy that a compromised build tool can't turn into control of the AWS account.
+
+- **The deploy is two jobs.** Compiling runs code from dependencies (build scripts and macros) and from cargo-lambda. That job has no secrets and can't ask for the token that assumes the deploy role. The job that can only downloads the zips, and compiles nothing.
+- **Every action is pinned to a commit, and cargo-lambda and zig to hashes.** A tag can be moved to other code, and `pip install cargo-lambda` took whatever was newest that day. Rust crates, npm packages and OpenTofu providers already had checksums in their lockfiles.
+- **Dependabot keeps the action pins current, and the version in the comment with them.** `tools/cargo-lambda-requirements.txt` is updated by hand.
+- **Accepted: a bad crate would still end up inside the API,** with the API's own access to the table. Splitting the jobs can't help with that. The lockfile and reading dependency updates are the defence.
+- **Accepted: Rust, Node and OpenTofu are pinned by version, not hash.** They come from their own projects over HTTPS.

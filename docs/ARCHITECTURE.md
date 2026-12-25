@@ -60,7 +60,7 @@ infra/
   app/                        data.tf (table), compute.tf (Lambdas, roles, logs), api.tf (HTTP API) (M9), auth.tf (Cognito pool, Google IdP, web client, domain), hosting.tf (S3, CloudFront, ACM) (M10); tests/*.tftest.hcl
 THIRD_PARTY_NOTICES.md        dataset MIT notice (text data only; never its images/videos)
 docs/                         PLAN, ROADMAP, DECISIONS, ARCHITECTURE, DEPLOY (M12: runbook from empty account to login)
-.github/workflows/            ci.yml (make check); deploy.yml (M12: CI-gated apply, config, S3 sync, invalidation)
+.github/workflows/            ci.yml (make check); deploy.yml (M12: a build job with no access to anything, then a CI-gated apply, config, S3 sync, invalidation)
 ```
 
 ## The rule
