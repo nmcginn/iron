@@ -5,6 +5,7 @@ import {
   formatClock,
   formatDuration,
   formatNumber,
+  formatVersion,
   formatVolume,
   formatWeek,
   formatWeight,
@@ -114,4 +115,12 @@ test("a volume as a number is the one its text shows", () => {
     assert.equal(shown, formatVolume(12_340, unit));
   }
   assert.equal(volumeToUnit(12_340, "kg"), 5597); // 5,597.33
+});
+
+test("a deployed version reads as its date and a short commit, and any other as it is", () => {
+  const sha = "71e110e0c1b2a39485766554433221100ffeedda";
+  assert.equal(formatVersion(`2026-12-25-${sha}`), "2026-12-25 · 71e110e");
+  assert.equal(formatVersion(`2026-12-25-71e110e${"0".repeat(57)}`), "2026-12-25 · 71e110e");
+  assert.equal(formatVersion("dev"), "dev");
+  assert.equal(formatVersion(sha), sha);
 });

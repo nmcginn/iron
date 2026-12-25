@@ -108,6 +108,49 @@ test("25 workouts load a page at a time; editing the latest updates the list and
   await expect(weightInput(page, 1)).toHaveValue("40");
 });
 
+test("a past workout shows what it worked, and the map follows an edit before it is saved", async ({
+  page,
+  request,
+  user,
+}, info) => {
+  const lit = (/** @type {string} */ region) =>
+    page.locator(`.bodymap [data-region=${region}].is-primary`);
+  await seed(request, user, [past(1)]);
+  await page.goto("/#/history");
+  await row(page, 1).click();
+  await expect(page.getByText("Worked: Front delts, Rear delts.")).toBeVisible();
+  await expect(lit("front_delts")).not.toHaveCount(0);
+  await expect(lit("chest")).toHaveCount(0);
+
+  await page.route("**/api/workouts/*", (route) =>
+    route.request().method() === "PUT"
+      ? route.fulfill({ status: 500, json: { error: "x" } })
+      : route.continue(),
+  );
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("link", { name: "Add exercise" }).click();
+  await page.getByRole("searchbox", { name: "Search exercises" }).fill("push-up");
+  await page.locator(`.result[data-id="${PUSH_UP}"]`).first().click();
+  await checkButton(page, 1).nth(1).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("1 workout is waiting to save.")).toBeVisible();
+  await expect(lit("chest")).not.toHaveCount(0);
+  await expect(page.locator(".bodymap")).toHaveCount(1);
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  await noHorizontalScroll(page);
+  await page.screenshot({ path: `test-results/history-map-320-${info.project.name}.png` });
+});
+
+test("a past workout with no known muscles has no map", async ({ page, request, user }) => {
+  const gone = "c_0193d2c4-7a10-7000-8000-00000000000a"; // deleted, or never on this phone
+  const exercises = [{ exercise_id: gone, sets: [{ weight_lb: 5, reps: 10 }] }];
+  await seed(request, user, [past(1, { exercises })]);
+  await page.goto(`/#/history/${wid(1)}`);
+  await expect(page.getByRole("heading", { name: "Deleted exercise" })).toBeVisible();
+  await expect(page.locator(".bodymap")).toHaveCount(0);
+});
+
 test("editing an older workout doesn't change the next pre-fill", async ({
   page,
   request,

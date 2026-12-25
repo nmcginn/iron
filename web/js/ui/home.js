@@ -11,6 +11,7 @@ import { newWorkout } from "../core/workout.js";
 import { createConfirm } from "./confirm.js";
 import { btn, h } from "./dom.js";
 import { historyRow, loadFailed } from "./history-row.js";
+import { createMenu } from "./menu.js";
 import { pendingBanner } from "./pending.js";
 import { newRoutine } from "./routine-form.js";
 import { startFrom } from "./start-from.js";
@@ -106,7 +107,7 @@ export function mountHome(root, ctx) {
   }
 
   root.replaceChildren(
-    h("h1", null, "鉄 Tetsu"),
+    h("header", { class: "bar" }, h("h1", null, "鉄 Tetsu"), createMenu(ctx)),
     banner.el,
     ...(draft?.changed
       ? [
@@ -141,16 +142,6 @@ export function mountHome(root, ctx) {
   const offRoutines = ctx.routines.subscribe(drawRoutines);
   void loadRecent();
   const offSaved = ctx.sync.onSaved(() => void loadRecent());
-  const links = h("div", { class: "row" });
-  links.append(
-    h("a", { class: "btn btn-quiet", href: "#/progress" }, "Progress"),
-    h("a", { class: "btn btn-quiet", href: "#/settings" }, "Settings"),
-  );
-  if (ctx.auth.mode === "cognito" && ctx.auth.isSignedIn()) {
-    // Signing out leaves the workout and the save queue alone: only the tokens go.
-    links.append(btn("btn-quiet", "Sign out", () => ctx.auth.signOut()));
-  }
-  root.append(links);
   return () => {
     unmounted = true;
     offSaved();

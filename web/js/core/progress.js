@@ -138,6 +138,29 @@ export function weeklySets(points, byId, { week, timeZone }) {
     .sort((a, b) => b.sets - a.sets);
 }
 
+/** How many strengths of colour the week's muscle map has. */
+export const HEAT_STEPS = 4;
+
+/**
+ * Measured against the week's most-worked muscle, as the bars beside the map are.
+ * @param {readonly {region: Region, sets: number}[]} weekly from `weeklySets`
+ * @returns {Map<Region, number>} 1 for up to a quarter of the most, up to HEAT_STEPS
+ */
+export function setsHeat(weekly) {
+  const most = Math.max(...weekly.map((m) => m.sets));
+  return new Map(weekly.map((m) => [m.region, Math.ceil((m.sets / most) * HEAT_STEPS)]));
+}
+
+/**
+ * @param {readonly {label: string, sets: number}[]} weekly from `weeklySets`
+ * @returns {string} the map in words. The numbers are in the list under it.
+ */
+export function describeSets(weekly) {
+  const top = weekly.filter((m) => m.sets === weekly[0]?.sets).map((m) => m.label);
+  if (top.length === 0) return "No sets to count in this week.";
+  return `Most sets: ${top.join(", ")}. A stronger shade means more sets.`;
+}
+
 /**
  * @typedef {"e1rm" | "heaviest" | "reps"} Measure
  * @typedef {{exercises?: Record<string, {last_done_at?: string,

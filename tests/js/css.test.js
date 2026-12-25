@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { contrast, LIGHT_BLOCK, THEMES, written } from "./theme-colors.js";
+import { HEAT_STEPS } from "../../web/js/core/progress.js";
+import { contrast, LIGHT_BLOCK, mix, THEMES, written } from "./theme-colors.js";
 
 // PLAN § Look and feel: colours, spacing and radii come only from :root custom properties, and the
 // light theme overrides the colours and nothing else.
@@ -72,6 +73,17 @@ for (const [theme, colour] of Object.entries(THEMES)) {
     atLeast("muscle-secondary", "muscle-base", 1.7);
     atLeast("muscle-secondary", "bg", 1.7);
     atLeast("muscle-base", "bg", 1.3);
+  });
+
+  test(`every step of a week's muscle map can be told from the next in the ${theme} theme`, () => {
+    const [from = "", to = ""] = [colour["muscle-base"], colour["muscle-primary"]];
+    const shares = [...css.matchAll(/--heat: (\d+)%/g)].map((m) => Number(m[1]) / 100);
+    assert.equal(shares.length, HEAT_STEPS - 1, "the last step is the full colour");
+    const steps = [0, ...shares, 1].map((share) => mix(from, to, share));
+    steps.slice(1).forEach((step, i) => {
+      const ratio = contrast(step, steps[i] ?? "");
+      assert.ok(ratio >= 1.25, `step ${i + 1} is ${ratio.toFixed(2)}:1 against the one below`);
+    });
   });
 
   test(`shapes that mean something stand out in the ${theme} theme`, () => {

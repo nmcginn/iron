@@ -3,9 +3,8 @@
 // The words come from core's summaryViewModel.
 
 import { formatVolume } from "../core/format.js";
-import { muscleLoad } from "../core/muscles.js";
 import { countUpValue } from "../core/summary-view.js";
-import { createBodyMapPanel } from "./bodymap.js";
+import { createWorkedMap } from "./bodymap.js";
 import { h } from "./dom.js";
 
 /** @typedef {import("../core/summary-view.js").SummaryView} SummaryView */
@@ -39,7 +38,7 @@ function section(title, items) {
 export function createSummaryBody(exercises, unit) {
   const el = h("div", null);
   let shown = /** @type {SummaryView | null} */ (null);
-  let map = /** @type {ReturnType<typeof createBodyMapPanel> | null} */ (null);
+  const mapOf = createWorkedMap(exercises);
   let counted = false;
   let frame = /** @type {number | null} */ (null);
 
@@ -64,15 +63,6 @@ export function createSummaryBody(exercises, unit) {
     frame = requestAnimationFrame(tick);
   }
 
-  /** @param {SummaryView} v @returns {HTMLElement | null} null when there is nothing to light */
-  function mapFor(v) {
-    const load = muscleLoad(v.exerciseIds, exercises.byId);
-    if (load.size === 0) return null;
-    map ??= createBodyMapPanel({ verb: "Worked" });
-    map.update(load);
-    return map.el;
-  }
-
   return {
     el,
     update(v) {
@@ -93,7 +83,7 @@ export function createSummaryBody(exercises, unit) {
           h("span", null, v.totals.reps),
         ),
         v.fun ? h("p", { class: "fun" }, `That's ${v.fun}.`) : null,
-        mapFor(v),
+        mapOf(v.exerciseIds),
         v.records.length
           ? section(
               "Records",

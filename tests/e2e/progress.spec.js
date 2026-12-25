@@ -5,6 +5,7 @@ import {
   checkButton,
   expect,
   noHorizontalScroll,
+  openMenu,
   repsInput,
   startWithExercise,
   test,
@@ -53,6 +54,19 @@ const weeks = (page) => page.locator(".weeks li");
 /** @param {Page} page */
 const muscles = (page) => page.locator(".muscle");
 
+/** How strongly each muscle is lit on the map. @param {Page} page @returns {Promise<Record<string, number>>} */
+const heat = (page) =>
+  page
+    .locator(".bodymap-muscle[class*=heat]")
+    .evaluateAll((lit) =>
+      Object.fromEntries(
+        lit.map((el) => [
+          el.getAttribute("data-region"),
+          Number(el.getAttribute("class")?.match(/heat-(\d)/)?.[1]),
+        ]),
+      ),
+    );
+
 /** @param {Page} page counts what is asked of the server */
 function countRequests(page) {
   /** @type {string[]} */
@@ -74,6 +88,7 @@ test("the numbers are the ones worked out by hand, all of them as text", async (
 }, info) => {
   await seed(request, user, EXAMPLE);
   await page.goto("/");
+  await openMenu(page);
   await page.getByRole("link", { name: "Progress" }).click();
   await expect(page.getByRole("heading", { name: "Volume per week" })).toBeVisible();
   const zeros = ["Dec 7 – 13", "Nov 30 – Dec 6", "Nov 23 – 29", "Nov 16 – 22", "Nov 9 – 15"];
@@ -105,17 +120,29 @@ test("the numbers are the ones worked out by hand, all of them as text", async (
     "Traps 1 set",
   ]);
   await expect(page.getByText("as a half for the others")).toBeVisible();
+  // The map: quarters of the 5 sets the chest did.
+  expect(await heat(page)).toEqual({
+    ...{ chest: 4, front_delts: 4, rear_delts: 4, triceps: 3 },
+    ...{ abs: 1, obliques: 1, traps: 1 },
+  });
+  const map = page.getByRole("img", { name: /^Most sets/ });
+  await expect(map).toHaveAccessibleName("Most sets: Chest. A stronger shade means more sets.");
   await shoot(page, "progress", info);
 
   // Back a week: the custom exercise nobody knows any more is in the volume, and in no muscle.
   const status = page.locator("main .bar [role=status]");
   await expect(page.getByRole("button", { name: "Next week" })).toBeDisabled();
+  const svg = await page.locator(".bodymap-front").elementHandle();
   await page.getByRole("button", { name: "Previous week" }).click();
   await expect(status).toHaveText(/^Dec 14\s–\s20$/);
   expect(await texts(muscles(page))).toEqual(["Glutes 1 set", "Lower back 0.5 sets", "Hamstrings 0.5 sets"]); // biome-ignore format: ″
+  expect(await heat(page)).toEqual({ glutes: 4, lower_back: 2, hamstrings: 2 });
   await page.getByRole("button", { name: "Previous week" }).click();
   await expect(status).toHaveText(/^Dec 7\s–\s13$/);
   await expect(page.getByText("No sets to count in this week.")).toBeVisible();
+  expect(await heat(page)).toEqual({});
+  await expect(page.locator(".bodymap")).toBeVisible();
+  expect(await svg?.evaluate((el) => el === document.querySelector(".bodymap-front"))).toBe(true);
   for (let i = 0; i < 9; i++) await page.getByRole("button", { name: "Previous week" }).click();
   await expect(status).toHaveText(/^Oct 5\s–\s11$/);
   await page.getByRole("button", { name: "Previous week" }).click();
@@ -298,6 +325,7 @@ test("offline says so and Try again works once back; what was already loaded sti
   await page.goto("/");
   await expect(page.locator(".history-row")).toHaveCount(3);
   await page.context().setOffline(true);
+  await openMenu(page);
   await page.getByRole("link", { name: "Progress" }).click();
   await expect(
     page.getByText("Couldn't load this. You're offline. Try again when you're connected."),
@@ -310,6 +338,7 @@ test("offline says so and Try again works once back; what was already loaded sti
 
   await page.context().setOffline(true);
   await page.getByRole("link", { name: "Home" }).click();
+  await openMenu(page);
   await page.getByRole("link", { name: "Progress" }).click();
   await expect(weeks(page).first()).toContainText("2,155 lb");
   await page.context().setOffline(false);

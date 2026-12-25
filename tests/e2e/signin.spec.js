@@ -2,7 +2,7 @@
 // with page.route. The access token the stub hands out is the dev bearer for this test's
 // user, so the real local server accepts it and the API calls land for real.
 
-import { expect, noHorizontalScroll, test } from "./fixtures.js";
+import { expect, noHorizontalScroll, openMenu, test } from "./fixtures.js";
 
 const COGNITO = "auth.test.example.com";
 
@@ -172,6 +172,7 @@ test("signing in sends S256 PKCE to Google, exchanges the code and strips it fro
     refresh_token: "refresh-2",
   });
   expect(await stored(page, "tetsu.auth-flow.v1")).toBeNull();
+  await openMenu(page);
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   await page.screenshot({ path: `test-results/signin-home-${info.project.name}.png` });
 });
@@ -349,6 +350,7 @@ test("signing out keeps the workout in progress and the save queue, and returns 
     route.fulfill({ status: 500, json: { error: "x" } }),
   );
   await page.goto("/");
+  await openMenu(page);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   expect(seen.logout).toBe(1);

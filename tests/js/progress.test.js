@@ -3,11 +3,14 @@ import { test } from "node:test";
 import {
   addWeeks,
   allTimeRecords,
+  describeSets,
   exerciseSeries,
   exercisesDone,
+  HEAT_STEPS,
   lastYear,
   PROGRESS_WEEKS,
   progressSince,
+  setsHeat,
   statsBehind,
   weeklySets,
   weeklyVolume,
@@ -371,4 +374,32 @@ test("an id that is also the name of something in JavaScript is just an unknown 
     assert.deepEqual(allTimeRecords(STATS, [], id), []);
     assert.deepEqual(series([], id)[1], []);
   }
+});
+
+/** @param {[region: import("../../web/js/core/regions.js").Region, sets: number][]} all */
+const weekly = (all) => all.map(([region, n]) => ({ region, label: region, sets: n }));
+
+test("a muscle's colour is its share of the week's most, in quarters", () => {
+  const heat = setsHeat(
+    weekly([
+      ["chest", 10],
+      ["triceps", 7.5],
+      ["abs", 5.5],
+      ["traps", 2.5],
+      ["calves", 0.5],
+    ]),
+  );
+  assert.deepEqual([...heat], [["chest", 4], ["triceps", 3], ["abs", 3], ["traps", 1], ["calves", 1]]); // biome-ignore format: short
+  assert.equal(HEAT_STEPS, 4);
+});
+
+test("a week of half a set still lights its muscle, and an empty week lights nothing", () => {
+  assert.deepEqual([...setsHeat(weekly([["abs", 0.5]]))], [["abs", HEAT_STEPS]]);
+  assert.equal(setsHeat([]).size, 0);
+});
+
+test("the map's words name every muscle that ties for the most, or say there were none", () => {
+  const words = "A stronger shade means more sets.";
+  assert.equal(describeSets(weekly([["chest", 5], ["abs", 5], ["traps", 1]])), `Most sets: chest, abs. ${words}`); // biome-ignore format: short
+  assert.equal(describeSets([]), "No sets to count in this week.");
 });

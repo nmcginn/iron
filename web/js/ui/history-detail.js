@@ -7,6 +7,7 @@ import { formatDay } from "../core/format.js";
 import { historyErrorText, workoutDetailView } from "../core/history-view.js";
 import { editPath, exercisePath, historyPath } from "../core/routes.js";
 import { editFrom } from "../core/workout.js";
+import { createWorkedMap } from "./bodymap.js";
 import { createConfirm } from "./confirm.js";
 import { btn, h } from "./dom.js";
 import { loadFailed } from "./history-row.js";
@@ -32,6 +33,7 @@ export function mountHistoryDetail(root, ctx, id) {
   const error = h("p", { class: "notice notice-error", role: "alert", hidden: true });
   const body = h("div", { class: "detail" });
   const { unit } = ctx.store.loadPrefs();
+  const mapOf = createWorkedMap(ctx);
   let unmounted = false;
   let stored = /** @type {{workout: Workout, summary: Summary, shared: boolean} | null} */ (null);
   let loadError = /** @type {import("../io/api.js").ApiError | null} */ (null);
@@ -148,6 +150,7 @@ export function mountHistoryDetail(root, ctx, id) {
           )
         : null,
       h("p", { class: "totals" }, h("span", null, v.duration), h("span", null, v.sets)),
+      mapOf(v.exercises.map((e) => e.id)),
       v.notes ? h("p", { class: "notice detail-notes" }, v.notes) : null,
       ...v.exercises.map((e) =>
         h(

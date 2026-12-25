@@ -4,6 +4,7 @@ import {
   checkButton,
   expect,
   noHorizontalScroll,
+  openMenu,
   repsInput,
   startWithExercise,
   test,
@@ -329,6 +330,7 @@ test("Settings changes the length for the next set, survives a reload, and can t
 }, info) => {
   await threeSets(page);
   await page.goto("/#/");
+  await openMenu(page);
   await page.getByRole("link", { name: "Settings" }).click();
   /** @param {string} name */
   const chip = (name) => page.getByRole("button", { name, exact: true });
@@ -388,6 +390,7 @@ test("the bar and Settings are easy to hit and fit 320 px", async ({ page }, inf
   await page.screenshot({ path: `test-results/rest-320-${info.project.name}.png` });
 
   await page.goto("/#/");
+  await openMenu(page);
   const link = await page.getByRole("link", { name: "Settings" }).boundingBox();
   expect(link?.height).toBeGreaterThanOrEqual(44);
   expect(link?.width).toBeGreaterThanOrEqual(44);

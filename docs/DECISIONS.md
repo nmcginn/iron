@@ -401,3 +401,13 @@ The details below are *planning defaults*: chosen while writing the tasks, witho
 - **The preview card reads the first `:root` only.** Otherwise a token removed from the dark theme would quietly be replaced by the light one, and the card would mix the two.
 - **The dark theme looks as it did,** apart from the ✕ in the search box and the scrollbars. `color-scheme` makes the browser draw those for a dark page now.
 - **`--hint`, for the example text in an empty box, is set in light only.** Some browsers' own grey is too pale on white. In dark each browser keeps its own. In Chrome that reaches 3.4:1 and not 4.5:1; the maintainer finds it legible and chose to leave it.
+
+### 52. Muscle map in more places, and a menu on Home (M27)
+
+The maintainer asked for the map on past workouts and on Progress, and for Progress, Settings and Sign out to be reachable without scrolling Home.
+
+- **On Progress the map is shaded by sets, not by main and also-worked.** Over a week nearly every muscle is the main one of something, so two colours would light the whole body and say little. The steps compare with the week's most-worked muscle, as the bars do. So a light week can look as strong as a hard one, and the numbers beside the bars tell them apart. A fixed scale would need a view on how many sets are enough, which is the maintainer's to give.
+- **Four steps, because a glance can't tell more apart.** They are mixed in CSS from the two colours the map already has, so both themes get them without new tokens. A test keeps each step 1.25:1 from the next.
+- **The menu is on Home only.** Every other screen already has its way back in that corner.
+- **A tap beside the open menu only closes it.** Start workout and the routines are right under it, and closing a menu must not start a workout.
+- **The version is the one this phone is running,** which can be older than the one deployed, and that is when it is worth looking at. The deploy stamps `<date>-<commit>` in the one place it stamped the commit, so the service worker's cache is named after it too. The date is the commit's, in UTC, so deploying a commit again gives the same release. `/api/health` still answers with the commit alone.
