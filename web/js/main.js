@@ -11,7 +11,7 @@ import { loadCatalog } from "./io/catalog.js";
 import { createCustomExercises } from "./io/custom-exercises.js";
 import { createProgress } from "./io/progress.js";
 import { createRoutines } from "./io/routines.js";
-import { createStore, store } from "./io/store.js";
+import { createStore, KEYS, store } from "./io/store.js";
 import { createSync } from "./io/sync.js";
 import { createUpdates } from "./io/updates.js";
 import { btn, h } from "./ui/dom.js";
@@ -59,6 +59,9 @@ import { mountWorkout } from "./ui/workout.js";
  *   before this one, or "" for the first.
  */
 
+const PHONE_FULL =
+  "Couldn't sign you in. Someone else's workouts are on this phone and there's no room to keep them apart from yours. Free some space, then try again.";
+
 const root = /** @type {HTMLElement} */ (document.getElementById("app"));
 const currentPath = () => location.hash.replace(/^#/, "") || "/";
 const onSharedPage = () => parseRoute(currentPath()).screen === "share";
@@ -81,7 +84,13 @@ function showFailure(message, action = "Reload") {
 
 async function boot() {
   // Before anything else: a sign-in callback's code is single-use and must leave the address bar.
-  const signedIn = await auth.handleCallback();
+  let signedIn = await auth.handleCallback();
+  // And before anything on this phone is read or sent: it may be the last person's.
+  const person = auth.person();
+  if (person && !store.switchTo(person).ok) {
+    auth.invalidate();
+    signedIn = { ok: false, message: PHONE_FULL };
+  }
   const loaded = await loadCatalog();
   if (!loaded.ok) {
     if (onSharedPage()) return showFailure(SHARED_UNAVAILABLE, "Try again");
@@ -225,6 +234,13 @@ async function boot() {
   }
 
   window.addEventListener("hashchange", route);
+  // Another tab changed the workout on this screen. Show that one, or the next tap here would
+  // write this tab's older copy over it. Picking an exercise reads the workout afresh anyway.
+  window.addEventListener("storage", ({ key }) => {
+    const { screen } = parseRoute(shown);
+    const showing = screen === "workout" ? KEYS.active : screen === "edit" ? KEYS.editing : null;
+    if (key !== null && key === showing) route();
+  });
   // A 401 that a refresh couldn't fix drops the tokens (io/api.js); go to sign-in unless a
   // workout is in progress. The pending queue stays where it is.
   sync.subscribe(() => {

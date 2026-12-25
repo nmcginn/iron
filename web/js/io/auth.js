@@ -171,6 +171,13 @@ export function createAuth({
     session: () =>
       mode === "cognito" ? (loadTokens()?.refresh_token ?? null) : (config.auth.user ?? null),
 
+    /**
+     * Whose things on this phone are whose (io/store.js `switchTo`). Never used for access: the
+     * server checks the token itself.
+     * @returns {string | null} the same at every sign-in, or null if nobody is or it can't be read
+     */
+    person: () => subjectOf(loadTokens()?.access_token ?? ""),
+
     /** @returns {boolean} can this person use the app? Dev mode has no tokens but is always in. */
     hasAccess: () => mode !== "cognito" || loadTokens() !== null,
 
@@ -249,6 +256,17 @@ export function createAuth({
       goTo(logoutUrl(oauth));
     },
   };
+}
+
+/** @param {string} jwt @returns {string | null} Cognito's id for the person the token is for */
+function subjectOf(jwt) {
+  try {
+    const payload = (jwt.split(".")[1] ?? "").replace(/-/g, "+").replace(/_/g, "/");
+    const { sub } = JSON.parse(atob(payload));
+    return typeof sub === "string" && sub !== "" ? sub : null;
+  } catch {
+    return null;
+  }
 }
 
 /** @returns {Storage | null} */

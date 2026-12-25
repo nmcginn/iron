@@ -19,12 +19,16 @@ test("408 and 429 are retried even though they are 4xx", () => {
   assert.equal(saveOutcome(429), "retry");
 });
 
+test("409 is retried: another save got in the way, and the same request works a moment later", () => {
+  assert.equal(saveOutcome(409), "retry");
+});
+
 test("401 asks for sign-in and keeps the queue", () => {
   assert.equal(saveOutcome(401), "sign_in");
 });
 
 test("any other 4xx is an unrecoverable failure that stays queued", () => {
-  for (const status of [400, 403, 404, 409, 413, 422]) {
+  for (const status of [400, 403, 404, 413, 422]) {
     assert.equal(saveOutcome(status), "failed", String(status));
   }
 });

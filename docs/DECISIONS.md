@@ -401,3 +401,25 @@ The details below are *planning defaults*: chosen while writing the tasks, witho
 - **The preview card reads the first `:root` only.** Otherwise a token removed from the dark theme would quietly be replaced by the light one, and the card would mix the two.
 - **The dark theme looks as it did,** apart from the ✕ in the search box and the scrollbars. `color-scheme` makes the browser draw those for a dark page now.
 - **`--hint`, for the example text in an empty box, is set in light only.** Some browsers' own grey is too pale on white. In dark each browser keeps its own. In Chrome that reaches 3.4:1 and not 4.5:1; the maintainer finds it legible and chose to leave it.
+
+### 52. One phone, two people or two tabs
+
+An audit found three ways a workout could be lost or land in the wrong place.
+
+- **Someone else signing in sets the last person's things aside, instead of uploading them to the wrong account.** Signing out still leaves the queue alone (D32). The swap happens once, at sign-in, so no other code has to know about owners. Asking first, or refusing the sign-in, would put a question in front of someone who can't answer it.
+- **Things from before owners were noted go to the first person seen,** which is whoever is signed in when this release arrives.
+- **If the phone is too full to set them aside, the sign-in is refused and says why.** Nothing is moved or sent.
+- **A stale tab redraws from storage when another tab changes the workout,** rather than merging the two. One person is logging, so the newest copy is the right one. If the workout was finished in the other tab, this one goes Home.
+- **A 409 is retried by the save queue.** The server means "try again in a moment", and the queue already knows how to wait. Deleting and sharing still show the server's words, because someone is looking at the button.
+- **Not done: anything for a phone that dies or a crash between two writes.** The maintainer's view is that the phone is the bigger loss, and every set is already on disk before the screen changes.
+
+### 53. The build chain
+
+The maintainer asked for a deploy that a compromised build tool can't turn into control of the AWS account.
+
+- **The deploy is two jobs.** Compiling runs code from dependencies (build scripts and macros) and from cargo-lambda. That job has no secrets and can't ask for the token that assumes the deploy role. The job that can only downloads the zips, and compiles nothing.
+- **Every action is pinned to a commit, and cargo-lambda and zig to hashes.** A tag can be moved to other code, and `pip install cargo-lambda` took whatever was newest that day. Rust crates, npm packages and OpenTofu providers already had checksums in their lockfiles.
+- **No artifact is made where a secret is.** Artifacts of a public repository can be downloaded by anyone signed in to GitHub. The jobs that upload one (CI's screenshots, the Lambda zips) have no secrets, and the job with secrets uploads none. The zips hold only compiled public code: settings reach the Lambdas from `infra/app` when they are deployed.
+- **Dependabot keeps the action pins current, and the version in the comment with them.** `tools/cargo-lambda-requirements.txt` is updated by hand.
+- **Accepted: a bad crate would still end up inside the API,** with the API's own access to the table. Splitting the jobs can't help with that. The lockfile and reading dependency updates are the defence.
+- **Accepted: Rust, Node and OpenTofu are pinned by version, not hash.** They come from their own projects over HTTPS.
