@@ -6,6 +6,7 @@ import {
   checkButton,
   expect,
   noHorizontalScroll,
+  openMenu,
   repsInput,
   startWithExercise,
   test,
@@ -152,6 +153,8 @@ test("Home: the first time, and with routines, a workout under way and an unsave
   await expect(page.getByRole("link", { name: "Resume workout" })).toBeVisible();
   await expect(page.getByText("aren't saved yet")).toBeVisible();
   await look(page, "home-busy");
+  await openMenu(page);
+  await look(page, "home-menu");
 });
 
 test("the workout: ticked and unticked sets, How to, the rest bar, and its warnings", async ({

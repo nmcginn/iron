@@ -5,6 +5,7 @@ import {
   checkButton,
   expect,
   noHorizontalScroll,
+  openMenu,
   startWithExercise,
   test,
   weightInput,
@@ -121,6 +122,7 @@ test("from Progress: the numbers worked out by hand, placed by date, and back to
   await expect(page.locator("main .bar [role=status]")).toHaveText(/^Dec 14\s–\s20$/);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrolled);
   await page.getByRole("link", { name: "Home" }).click();
+  await openMenu(page);
   await page.getByRole("link", { name: "Progress" }).click();
   await expect(page.locator("main .bar [role=status]")).toHaveText("This week");
   expect(await page.evaluate(() => window.scrollY)).toBe(0);

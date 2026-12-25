@@ -2,7 +2,8 @@
 // Rebuilding the SVG on every selection would be slow and would throw away the nodes; the
 // polygons here live as long as the screen does (PLAN § Muscle map, CLAUDE.md priority 3).
 
-import { describeLoad } from "../core/muscles.js";
+import { describeLoad, muscleLoad } from "../core/muscles.js";
+import { HEAT_STEPS } from "../core/progress.js";
 import { REGION_IDS } from "../core/regions.js";
 import { BODY } from "./body-data.js";
 import { svg } from "./dom.js";
@@ -77,11 +78,9 @@ export function updateBodyMap(container, load, preview) {
 /**
  * A map with its screen-reader label and a one-line caption. Every screen uses this, so the
  * words and the colours always say the same thing.
- *
- * @param {{verb?: string}} [options] how the caption starts; see `describeLoad`
- * @returns {{el: HTMLElement, update: (load: Load, preview?: Load) => void}}
+ * @returns {{el: HTMLElement, map: HTMLElement, say: (words: string) => void}}
  */
-export function createBodyMapPanel({ verb } = {}) {
+function captionedMap() {
   const map = document.createElement("div");
   map.setAttribute("role", "img");
   renderBodyMap(map);
@@ -93,11 +92,66 @@ export function createBodyMapPanel({ verb } = {}) {
   el.append(map, caption);
   return {
     el,
-    update(load, preview) {
-      updateBodyMap(map, load, preview);
-      const words = describeLoad(load, verb);
+    map,
+    say(words) {
       map.setAttribute("aria-label", words);
       if (caption.textContent !== words) caption.textContent = words;
+    },
+  };
+}
+
+/**
+ * The map of one workout: main muscles in one colour, the others in a second.
+ * @param {{verb?: string}} [options] how the caption starts; see `describeLoad`
+ * @returns {{el: HTMLElement, update: (load: Load, preview?: Load) => void}}
+ */
+export function createBodyMapPanel({ verb } = {}) {
+  const { el, map, say } = captionedMap();
+  return {
+    el,
+    update(load, preview) {
+      updateBodyMap(map, load, preview);
+      say(describeLoad(load, verb));
+    },
+  };
+}
+
+/**
+ * The map of a workout that is over, for a screen that redraws: built the first time there is
+ * something to light, then only recoloured.
+ * @param {{byId: ReadonlyMap<string, import("../core/muscles.js").Worked>}} exercises read on every
+ *   call, because `ctx.byId` is replaced when the person's own exercises change
+ * @returns {(exerciseIds: Iterable<string>) => HTMLElement | null} null when there is nothing to light
+ */
+export function createWorkedMap(exercises) {
+  let panel = /** @type {ReturnType<typeof createBodyMapPanel> | null} */ (null);
+  return (exerciseIds) => {
+    const load = muscleLoad(exerciseIds, exercises.byId);
+    if (load.size === 0) return null;
+    panel ??= createBodyMapPanel({ verb: "Worked" });
+    panel.update(load);
+    return panel.el;
+  };
+}
+
+/**
+ * The map of a week: the more sets, the stronger the colour.
+ * @returns {{el: HTMLElement, update: (heat: ReadonlyMap<Region, number>, words: string) => void}}
+ *   `heat` is a step from 1 to HEAT_STEPS for each muscle worked
+ */
+export function createHeatMapPanel() {
+  const { el, map, say } = captionedMap();
+  return {
+    el,
+    update(heat, words) {
+      for (const [region, polygons] of polygonsByMap.get(map) ?? []) {
+        for (const polygon of polygons) {
+          for (let step = 1; step <= HEAT_STEPS; step++) {
+            polygon.classList.toggle(`heat-${step}`, heat.get(region) === step);
+          }
+        }
+      }
+      say(words);
     },
   };
 }

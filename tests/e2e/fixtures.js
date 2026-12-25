@@ -72,3 +72,9 @@ export function repsInput(page, setNo) {
 export function checkButton(page, setNo) {
   return page.getByRole("button", { name: `Set ${setNo} done` });
 }
+
+/** Open the menu on Home. @param {import("@playwright/test").Page} page */
+export async function openMenu(page) {
+  await page.getByRole("button", { name: "Menu" }).click();
+  await expect(page.getByRole("navigation", { name: "Menu" })).toBeVisible();
+}

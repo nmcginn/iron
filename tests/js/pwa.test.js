@@ -95,13 +95,21 @@ test("the icon is drawn only in the app's own colours", () => {
   for (const colour of used) assert.ok(palette.has(colour), `${colour} is not in app.css`);
 });
 
-test("a deploy stamps its commit into both files that carry the version", () => {
-  const sha = "71e110e0c1b2a39485766554433221100ffeedda";
+test("a deploy stamps its commit and its date into both files that carry the version", () => {
+  const sha = "2026-12-25-71e110e0c1b2a39485766554433221100ffeedda";
   const [version, worker] = VERSIONED_FILES.map((f) => stampVersion(read(f), sha));
   assert.match(version ?? "", new RegExp(`^export const APP_VERSION = "${sha}";$`, "m"));
   assert.match(worker ?? "", new RegExp(`^const VERSION = "${sha}";`, "m"));
   // Nothing but the version changed.
   assert.equal(worker?.replace(sha, "dev"), sw);
+});
+
+test("a date and either length of commit id fit: this repository's are 64 characters", () => {
+  for (const length of [40, 64]) {
+    const version = `2026-12-25-${"a".repeat(length)}`;
+    assert.ok(stampVersion(sw, version).includes(`const VERSION = "${version}";`));
+  }
+  assert.throws(() => stampVersion(sw, "a".repeat(100)), /not a usable version/);
 });
 
 test("a deploy stops rather than publish a file it could not stamp", () => {

@@ -30,16 +30,16 @@ The maintainer and one or two friends, in a home gym, holding a phone in one han
 
 | Route | Screen |
 |---|---|
-| `#/` | Home. Shows **Start workout** (or **Resume workout** if one is in progress), the person's routines (M22), **Repeat a past workout**, the last 3 workouts, links to Progress (M23) and Settings (M19), and any pending-save banner. |
+| `#/` | Home. Shows **Start workout** (or **Resume workout** if one is in progress), the person's routines (M22), **Repeat a past workout**, the last 3 workouts, and any pending-save banner. A ☰ menu at the top right has Progress (M23), Settings (M19), **Sign out** and the build version (M27). |
 | `#/workout` | The active workout: exercise cards with set rows, a notes field, an elapsed timer and **Finish**. |
 | `#/workout/add` | Exercise picker: search box, equipment chips, a Recent section, results list, **New exercise**, and a live muscle map of the workout's selected exercises. |
 | `#/workout/add/new`, `#/workout/add/<c_uuid>` | Make an exercise, or change or delete one of your own (M15, § Custom exercises). Both go back to the picker. |
 | `#/summary/<id>` | End-of-workout summary, with the muscle map of what was worked (M16) and **Share** (M17). Shows "Saving…" until the server responds. |
 | `#/history` | Paginated list of past workouts. |
-| `#/history/<id>` | Workout detail with **Edit**, **Delete**, **Repeat** and **Share** (M17). |
+| `#/history/<id>` | Workout detail, with the muscle map of what was worked (M27), **Edit**, **Delete**, **Repeat** and **Share** (M17). |
 | `#/history/<id>/edit` | The workout screen, editing that past workout. `…/edit/add` is its exercise picker, and `…/edit/add/new` and `…/edit/add/<c_uuid>` its exercise form. |
 | `#/share/<id>` | One shared workout, read-only, for anyone with the link. The only screen besides `#/login` that works signed out (M17, § Sharing). |
-| `#/settings` | Rest length (M19), pounds or kilograms (M21) and **Export data** (M25). Linked from Home. |
+| `#/settings` | Rest length (M19), pounds or kilograms (M21) and **Export data** (M25). In Home's menu. |
 | `#/routine/<id>` | Make, change or delete a routine (M22, § Routines). `…/add` is its exercise picker, and `…/add/new` and `…/add/<c_uuid>` its exercise form. |
 | `#/progress` | Volume per week, sets per muscle for one week (M23, § Progress), and the exercises done in the year (M24). |
 | `#/progress/<exercise id>` | One exercise over the last year (M24). |
@@ -221,7 +221,7 @@ A routine is a name and an ordered list of exercises. It holds no sets, weights 
 - **The server sends one small point per workout and the phone draws the charts.** Weeks depend on the person's time zone, which the server doesn't know. The numbers in each point come from the same code as records.
 - **It covers the last 52 weeks.** Weeks start on Monday, in the phone's time zone.
 - **Volume per week** is Σ volume of the workouts that started in it, for the last 12 weeks. A week with none is a 0, not a gap.
-- **Sets per muscle** counts each saved set as 1 for every **primary** region of its exercise and 0.5 for every **secondary** one, and the screen says so. Totals show a half when there is one: "7.5 sets", "8 sets".
+- **Sets per muscle** counts each saved set as 1 for every **primary** region of its exercise and 0.5 for every **secondary** one, and the screen says so. Totals show a half when there is one: "7.5 sets", "8 sets". A muscle map over the list shows the same week (M27, § Muscle map).
 - **One exercise** shows its best estimated 1RM per workout. If no workout in the year has one, it shows the heaviest weight, and if there is none of that either, the most reps.
 - Every chart has the same numbers as text beside or under it. Colour and shape are never the only way to read one.
 
@@ -256,7 +256,8 @@ A routine is a name and an ordered list of exercises. It holds no sets, weights 
   - `head`, `neck`, `knees` → not a region, drawn in the base body colour
 - Front and back views are shown side by side, and the pair fits in 360 px.
 - A region is `primary` if any selected exercise has it as primary. Otherwise it is `secondary` if any has it as secondary. Otherwise it is unhighlighted.
-- On the summary and share screens, the map shows the saved workout's exercises, with the same two levels. It is not shaded by volume or set count. If none of the exercises has a known region, the map is left out (M16).
+- On the summary, share and past-workout screens, the map shows the saved workout's exercises, with the same two levels. It is not shaded by volume or set count. If none of the exercises has a known region, the map is left out (M16).
+- **On Progress the map is shaded by sets** (M27): four steps, each a quarter of what the week's most-worked muscle did, so it agrees with the bars under it. A week with no sets shows the body unlit.
 - In the picker, the map shows the workout's exercises plus the one under the cursor or tap, previewed with a dashed outline. Updating it on selection must take under 16 ms.
 
 ### Sharing (M17, D38)
@@ -471,7 +472,7 @@ Logic is pure, and I/O lives at the edge (D4).
 - **Dataset quality.** Muscle vocabulary or names may surprise us. M2's fail-on-unknown-term rule and the at-least-one-primary-region rule catch this at build time.
 - **Service worker staleness.** A bad cache strategy can pin users to an old app. M14 uses network-first for HTML and config, plus a versioned cache name. Everything is served with `Cache-Control: no-cache` and revalidated by ETag (D13).
 - **OpenTofu providers in cloud sessions.** `tofu init` needs `registry.opentofu.org`. If the session's network blocks it, `make check` fails at the infra step. The routine's environment must allow it.
-- **CSS budget.** M19 to M26 share about 3.6 KB of what is left under the 15 KB cap. Raising it is the maintainer's call.
+- **CSS budget.** It is all but used up: about 40 bytes are left under the 15 KB cap after M27. Raising it is the maintainer's call.
 - **Saving a file from an installed iPhone app (M25)** can't be tested here, and has long been the least reliable part of web apps on iOS. The maintainer checks it after the deploy.
 - **Executor capacity.** Tasks are written for a smaller model. If a night's PR shows the task was under-specified, tighten the task text rather than letting the agent guess.
 
@@ -506,3 +507,4 @@ The task-level breakdown, with Needs and acceptance criteria, is in `docs/ROADMA
 - **M24**: Progress for one exercise.
 - **M25**: Export as JSON or CSV.
 - **M26**: Light theme.
+- **M27**: Muscle map on past workouts and Progress, and a menu on Home.

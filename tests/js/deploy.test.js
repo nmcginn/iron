@@ -163,7 +163,7 @@ test("deploy order is apply, config, version, sync, sw.js, then invalidate (D13,
     "make lambda",
     "tofu apply -auto-approve -input=false\n",
     "tools/write-config.mjs",
-    'node tools/write-version.mjs "$SHA"',
+    'node tools/write-version.mjs "$DATE-$SHA"',
     // sw.js last and alone: a phone that sees the new one saves the whole release at once (D37).
     'aws s3 sync web/ "s3://$BUCKET" --delete --cache-control "no-cache" --exclude "sw.js"\n',
     'aws s3 cp web/sw.js "s3://$BUCKET/sw.js" --cache-control "no-cache"',

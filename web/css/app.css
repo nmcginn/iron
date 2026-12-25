@@ -616,7 +616,35 @@ textarea,
   margin: var(--space-3) 0;
 }
 
-/* ---- Routines on Home ---- */
+/* ---- Menu on Home ---- */
+.menu {
+  position: relative;
+}
+
+.menu-panel {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 1;
+  width: 14rem;
+  margin: 0;
+}
+
+/* The rest of the screen: a tap there only closes the menu. */
+.menu-panel::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+}
+
+.menu-panel .btn {
+  display: flex;
+  justify-content: start;
+  color: var(--text);
+}
+
+
 .routine {
   display: flex;
   gap: var(--space-2);
@@ -811,6 +839,23 @@ textarea,
 
 .bodymap-muscle.is-primary {
   fill: var(--muscle-primary);
+}
+
+/* A week on Progress; the fourth step is the full colour. */
+.heat-1 {
+  --heat: 28%;
+}
+
+.heat-2 {
+  --heat: 52%;
+}
+
+.heat-3 {
+  --heat: 76%;
+}
+
+.bodymap-muscle[class*="heat"] {
+  fill: color-mix(in srgb, var(--muscle-primary) var(--heat, 100%), var(--muscle-base));
 }
 
 /* The preview is a dashed outline so it never looks like something already in the workout. */

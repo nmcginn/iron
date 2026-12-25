@@ -14,7 +14,7 @@ If a task is larger than one PR, land the smallest **complete** slice: one the m
 
 Update this at the end of every session.
 
-- Current: M0 to M26 have merged: the MVP, and the features the maintainer chose on 2026-12-24 (D43). Every merge to `master` that passes CI deploys (`AUTO_DEPLOY` is on), so `master` is production.
+- Current: M0 to M26 have merged: the MVP, and the features the maintainer chose on 2026-12-24 (D43). M27 was asked for directly, outside the loop, and is on its own branch. Every merge to `master` that passes CI deploys (`AUTO_DEPLOY` is on), so `master` is production.
 - Next up: nothing is scheduled. The maintainer picks what comes next from **Ideas**, at the end of this file, and moves it into **Open**. Until then there is no task to start: a night with no review feedback to address opens no pull request.
 - Waiting on review: none from the loop.
 - Maintainer to-dos. None of these block the loop. M15 to M18 are deployed, so all of them can be done now:
@@ -23,7 +23,7 @@ Update this at the end of every session.
   - Send a shared link in the chat apps you use and check the card appears (`docs/DEPLOY.md` step 7). No test here can do that.
   - Make an exercise on one phone and check it appears on another signed in to the same account (`docs/DEPLOY.md` step 7). It is the first use of those items in the real table.
   - Try the installed app on a real phone, which no test here can do (`docs/DEPLOY.md` step 7, the two items about a phone and a later deploy).
-  - Do the rest of step 7's list for M19 to M26, from the rest timer to the light theme. Most of it needs a real phone.
+  - Do the rest of step 7's list for M19 to M27, from the rest timer to the version in the menu. Most of it needs a real phone.
   - Make sure the routine's cloud environment allows `registry.opentofu.org`, which `tofu init` needs.
 
 ## Open questions for the maintainer
@@ -42,7 +42,7 @@ Every task here also does these, so they aren't repeated below:
 
 - Add new files to `PRECACHE` in `web/sw.js` and to `docs/ARCHITECTURE.md`.
 - Add a smoke test to `docs/DEPLOY.md` step 7 for anything a test here can't prove.
-- Keep `web/css/app.css` under 15 KB. It is 14.3 KB after M26, so there is room for about 680 more bytes. Reuse existing classes first. If a task can't fit, ask an open question; don't raise the cap.
+- Keep `web/css/app.css` under 15 KB. After M27 there is room for about 40 more bytes, so a task that needs new styles has to remove some first. Reuse existing classes first. If a task can't fit, ask an open question; don't raise the cap.
 - Check every new screen and control at 320, 380 and 1280 px.
 
 ---
@@ -78,6 +78,7 @@ Every task here also does these, so they aren't repeated below:
 - **M20: Exercise instructions.** A **How to** button in the picker and on the workout card opens an exercise's steps in place, from `data/instructions.json`, fetched on the first tap and there offline in the installed app (D45).
 - **M24: Progress for one exercise.** `#/progress/<exercise id>` draws an exercise's year as a line, with the same numbers as a list and its all-time records. Reached from a list on Progress and from the names on a past workout (D49).
 - **M26: Light theme.** The app follows the phone's light or dark setting, live: a second set of colour tokens in `app.css` and nothing else, with contrast tested in both themes from the tokens and on every screen. The installed app's splash screen and the link-preview card stay dark (D51).
+- **M27: Muscle map in more places, and a menu on Home.** Past workouts show what they worked, Progress shades the map by the week's sets, and Progress, Settings and Sign out moved from the bottom of Home into a ☰ menu that also shows the build's date and commit (D54).
 
 ---
 

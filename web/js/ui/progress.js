@@ -6,14 +6,17 @@ import { formatDay, formatNumber, formatVolume, formatWeek, volumeToUnit } from 
 import {
   addWeeks,
   CHART_WEEKS,
+  describeSets,
   exercisesDone,
   PROGRESS_WEEKS,
+  setsHeat,
   weeklySets,
   weeklyVolume,
   weekStart,
 } from "../core/progress.js";
 import { exercisePath } from "../core/routes.js";
 import { count } from "../core/summary-view.js";
+import { createHeatMapPanel } from "./bodymap.js";
 import { barChart, rowBar } from "./chart.js";
 import { h } from "./dom.js";
 import { mountProgressPage } from "./progress-page.js";
@@ -30,6 +33,8 @@ export function mountProgress(root, ctx) {
   // Coming back from an exercise puts you where you were, not at the top (Home forgets the place).
   const place = ctx.progressPlace;
   let weeksBack = place?.weeksBack ?? 0; // which week the muscles are for: 0 is this one
+
+  const map = createHeatMapPanel(); // kept across redraws, which only recolour it
 
   const thisWeek = () => weekStart(ctx.now());
   /** @param {string} week */
@@ -66,7 +71,7 @@ export function mountProgress(root, ctx) {
   /** @param {ProgressPoint[]} all */
   function musclesSection(all) {
     const name = h("p", { role: "status" });
-    const list = h("div", null);
+    const list = h("ul", { class: "stat-list" });
     /** @param {string} arrow @param {string} label @param {1 | -1} back */
     const step = (arrow, label, back) => {
       const onclick = () => {
@@ -88,22 +93,18 @@ export function mountProgress(root, ctx) {
       name.textContent = weekText(week);
       previous.disabled = weeksBack >= PROGRESS_WEEKS - 1;
       next.disabled = weeksBack === 0;
+      map.update(setsHeat(muscles), describeSets(muscles));
+      list.hidden = muscles.length === 0;
       list.replaceChildren(
-        muscles.length === 0
-          ? h("p", { class: "dim" }, "No sets to count in this week.")
-          : h(
-              "ul",
-              { class: "stat-list" },
-              muscles.map((m) =>
-                h(
-                  "li",
-                  { class: "muscle" },
-                  h("span", null, m.label),
-                  rowBar(m.sets, most),
-                  h("span", null, count(m.sets, "set", "sets")),
-                ),
-              ),
-            ),
+        ...muscles.map((m) =>
+          h(
+            "li",
+            { class: "muscle" },
+            h("span", null, m.label),
+            rowBar(m.sets, most),
+            h("span", null, count(m.sets, "set", "sets")),
+          ),
+        ),
       );
     }
     show();
@@ -117,6 +118,7 @@ export function mountProgress(root, ctx) {
         "Each set counts as 1 for the exercise's main muscles, and as a half for the others it works.",
       ),
       h("div", { class: "bar" }, previous, name, next),
+      map.el,
       list,
     );
   }

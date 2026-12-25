@@ -108,7 +108,7 @@ set the record to "DNS only".
 
 Actions → Deploy → Run workflow on `master` with **first_pass** unticked. It builds the Lambdas,
 applies all of `infra/app`, writes `web/config.js` from the outputs (`cognito_domain` and
-`user_pool_client_id`, with `DOMAIN_NAME` for the redirect URI), stamps the commit into the app,
+`user_pool_client_id`, with `DOMAIN_NAME` for the redirect URI), stamps the commit and its date into the app,
 syncs `web/` to the bucket (`web_bucket`) with `sw.js` last, and invalidates CloudFront (`distribution_id`).
 
 The apply waits up to 30 minutes for the certificate to be validated. If it times out, check the
@@ -160,6 +160,8 @@ Tick each one on the real site:
   close the sheet without choosing: no error appears. On Android, check that both files can be saved too.
 - [ ] With the installed app open, change the phone between light and dark: the app and the bar at the top
   of the screen follow. Try light outdoors or under a bright lamp.
+- [ ] On Home, tap **☰**: the version is the date and the first 7 characters of the deployed commit. If it is
+  an older one, this phone hasn't reloaded into the new release yet.
 
 If the last two assumptions turn out to be wrong, note it in a PR comment; the next night's session
 will fix the app.

@@ -111,6 +111,15 @@ export function formatTime(iso, { locale, timeZone } = {}) {
 }
 
 /**
+ * @param {string} version what the deploy stamped: the commit's date, then its id
+ * @returns {string} "2026-12-25 · ca3869d", or a version of any other shape ("dev") as it is
+ */
+export function formatVersion(version) {
+  const [, date, sha] = /^(\d{4}-\d{2}-\d{2})-([0-9a-f]{7})[0-9a-f]*$/.exec(version) ?? [];
+  return sha ? `${date} · ${sha}` : version;
+}
+
+/**
  * @param {string} week the date of its Monday, "2026-12-14"
  * @param {{locale?: string}} [options]
  * @returns {string} "Dec 14 – 20" in en-US, or "Nov 30 – Dec 6" across two months
