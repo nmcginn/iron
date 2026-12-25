@@ -402,7 +402,7 @@ The details below are *planning defaults*: chosen while writing the tasks, witho
 - **The dark theme looks as it did,** apart from the ✕ in the search box and the scrollbars. `color-scheme` makes the browser draw those for a dark page now.
 - **`--hint`, for the example text in an empty box, is set in light only.** Some browsers' own grey is too pale on white. In dark each browser keeps its own. In Chrome that reaches 3.4:1 and not 4.5:1; the maintainer finds it legible and chose to leave it.
 
-### 52. Muscle map in more places, and a menu on Home (M27)
+### 53. Muscle map in more places, and a menu on Home (M27)
 
 The maintainer asked for the map on past workouts and on Progress, and for Progress, Settings and Sign out to be reachable without scrolling Home.
 

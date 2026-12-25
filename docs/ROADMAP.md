@@ -78,7 +78,7 @@ Every task here also does these, so they aren't repeated below:
 - **M20: Exercise instructions.** A **How to** button in the picker and on the workout card opens an exercise's steps in place, from `data/instructions.json`, fetched on the first tap and there offline in the installed app (D45).
 - **M24: Progress for one exercise.** `#/progress/<exercise id>` draws an exercise's year as a line, with the same numbers as a list and its all-time records. Reached from a list on Progress and from the names on a past workout (D49).
 - **M26: Light theme.** The app follows the phone's light or dark setting, live: a second set of colour tokens in `app.css` and nothing else, with contrast tested in both themes from the tokens and on every screen. The installed app's splash screen and the link-preview card stay dark (D51).
-- **M27: Muscle map in more places, and a menu on Home.** Past workouts show what they worked, Progress shades the map by the week's sets, and Progress, Settings and Sign out moved from the bottom of Home into a ☰ menu that also shows the build's date and commit (D52).
+- **M27: Muscle map in more places, and a menu on Home.** Past workouts show what they worked, Progress shades the map by the week's sets, and Progress, Settings and Sign out moved from the bottom of Home into a ☰ menu that also shows the build's date and commit (D53).
 
 ---
 
